@@ -86,8 +86,10 @@ class HostCore:
         direct_backend_setter=None,
         on_traffic=None,
         auto_manager=None,
+        membership_required=False,
     ):
         self.auto_manager = auto_manager
+        self.membership_required = membership_required
         #: V3 STUN 模式：拿一条**已经打通**的 UDP 通道来承载这个会话。
         #:
         #: 可调用对象，签名 () -> Path 或 None。房间级打洞（room_direct.py）
@@ -404,6 +406,8 @@ class HostCore:
                 # ------------------------------------------------------------------
                 if self.auto_manager is not None:
                     line += " caps=auto_stream_v1"
+                if self.membership_required:
+                    line += " member=1"
                 line += f" ver={_cfg.APP_VERSION}"
 
                 writer.write((line + "\n").encode())
@@ -697,25 +701,27 @@ class HostCore:
         socket from being silently dropped by NAT.
         """
         while self.running:
-
+            writer = None
             try:
                 await asyncio.sleep(CONTROL_PING_INTERVAL)
 
-                if not self.control_online or self.control_writer is None:
+                writer = self.control_writer
+                if not self.control_online or writer is None:
                     continue
 
                 stamp = f"{asyncio.get_event_loop().time():.3f}"
                 self._pending_pings[stamp] = asyncio.get_running_loop().time()
                 while len(self._pending_pings) > 8:
                     self._pending_pings.pop(next(iter(self._pending_pings)))
-                self.control_writer.write(f"PING {stamp}\n".encode())
-                await asyncio.wait_for(self.control_writer.drain(), 1.0)
+                writer.write(f"PING {stamp}\n".encode())
+                await asyncio.wait_for(writer.drain(), 1.0)
 
             except asyncio.CancelledError:
                 raise
 
             except Exception:
-                abort_writer(self.control_writer)
+                if writer is not None:
+                    abort_writer(writer)
                 continue
 
     def on_pong(self, line):

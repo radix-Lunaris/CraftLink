@@ -293,6 +293,7 @@ class RoomState:
     #: 本身现算，每次变化立刻广播）。成员列表的「连接状态」列**以它为准**；
     #: 老中继没有这个 token -> 空表 -> 回退旧行为（房间里的人一律「已连接」）。
     member_conns: dict = field(default_factory=dict)
+    auto_routes: dict | None = None
 
     #: 中继在这次登录取的【我自己的】显示名（`OK CREATE` / `OK JOIN` 的 `you=`，
     #: 其次到 `names=` 里按自己的 client_id 查）。游客也有名字。
@@ -531,7 +532,7 @@ class RoomSession:
         #: 用队列而不是 future：这些行是"推"的，而且可能比我们开始等更早
         #: 到达（房主先发候选、玩家后加入）。future 会丢掉早到的那一条，
         #: 而队列不会 —— 丢一条候选 = 这次直连直接失败。
-        self._direct_lines = asyncio.Queue()
+        self._direct_lines = asyncio.Queue(maxsize=512)
 
         #: 每个对端**最后一次发来直连协调行**的时刻（monotonic），按 `from=` 归属。
         #:
@@ -1095,7 +1096,13 @@ class RoomSession:
 
         return found
 
-    async def wait_direct(self, keywords, timeout=10.0):
+    def direct_from_peer(self, line, peer):
+        if not peer:
+            return True
+        sender = next((part[5:] for part in line.split()[1:] if part.startswith("from=")), "")
+        return sender == peer if sender else len(self.state.peer_ids or ()) <= 1
+
+    async def wait_direct(self, keywords, timeout=10.0, peer=None):
         """
         Wait for a forwarded line whose keyword is one of `keywords`.
 
@@ -1120,7 +1127,8 @@ class RoomSession:
                 except (asyncio.TimeoutError, TimeoutError):
                     return None
 
-                if line.split()[0:1] and line.split()[0].upper() in wanted:
+                if (line.split()[0:1] and line.split()[0].upper() in wanted
+                        and self.direct_from_peer(line, peer)):
                     return line
 
                 held.append(line)
@@ -1165,7 +1173,7 @@ class RoomSession:
         finally:
             self._ingress_ack = None
 
-    async def drain_direct(self, keep=("DIRECT_PUNCH", "DIRECT_CAND")):
+    async def drain_direct(self, keep=("DIRECT_PUNCH", "DIRECT_CAND"), peer=None):
         """
         Drop the junk that an earlier round left in the queue — **but not the
         two lines that actually matter**.
@@ -1188,6 +1196,7 @@ class RoomSession:
         Returns how many lines were dropped, so the caller can say so.
         """
         kept = []
+        other_peers = []
         dropped = 0
         wanted = tuple(k.upper() for k in (keep or ()))
 
@@ -1197,6 +1206,9 @@ class RoomSession:
             except asyncio.QueueEmpty:
                 break
 
+            if not self.direct_from_peer(line, peer):
+                other_peers.append(line)
+                continue
             keyword = (line.split()[0:1] or [""])[0].upper()
 
             if keyword in wanted:
@@ -1207,7 +1219,7 @@ class RoomSession:
             else:
                 dropped += 1
 
-        for line in kept:
+        for line in other_peers + kept:
             self._direct_lines.put_nowait(line)
 
         return dropped
@@ -1752,6 +1764,8 @@ class RoomSession:
         # punch and the punch never misses a line that arrived early.
         for keyword in proto.DIRECT_FORWARDED:
             if upper.startswith(keyword):
+                if self._direct_lines.full():
+                    self._direct_lines.get_nowait()
                 with contextlib.suppress(asyncio.QueueFull):
                     self._direct_lines.put_nowait(text)
 
@@ -1851,6 +1865,13 @@ class RoomSession:
                     # 用户 2026-09-28：玩家断开后 host 那边必须立刻不再显示
                     # 「已连接」——成员列表的「连接状态」列以它为准。
                     self.state.member_conns = parse_member_conns(value)
+                elif key == "routes":
+                    routes = {}
+                    for route in value.split(","):
+                        fields = route.split(":")
+                        if len(fields) == 3 and fields[2] in ("data", "network"):
+                            routes[fields[0]] = (fields[1], fields[2])
+                    self.state.auto_routes = routes
                 elif key == "world":
                     with contextlib.suppress(ValueError):
                         self.state.world_players = int(value)

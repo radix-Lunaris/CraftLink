@@ -3365,6 +3365,7 @@ class ClientController:
 
 
     SESSION_MODE_REBUILD_COOLDOWN_S = 5.0
+    MODE_REBUILD_PENDING_MAX_S = 20.0
 
 
     def _sync_session_mode(self):
@@ -3980,6 +3981,13 @@ class ClientController:
         版本不一致、登录失效（token 无效/被禁用）、免登录被要求登录。
         """
         self.engine.cancel_connection_intent()
+        self.running = False
+        threading.Thread(
+            target=self.engine.stop_session,
+            kwargs={"recovery_epoch": self.engine.recovery_epoch},
+            name="mclink-reconnect-stop",
+            daemon=True,
+        ).start()
         self._reconnect_phase = "stopped"
         self._reconnect_stop_reason = str(reason or "")
         self._reconnect_attempt = 0
@@ -5718,7 +5726,7 @@ class ClientController:
                 # ★ 期限（2026-10-03）：这个标记**必须会过期**。它曾经被留成永久真，
                 #   结果把"真的 host 停服"和"掉线复位"全都吞掉了。
                 self._mode_rebuild_pending_until = (
-                    time.monotonic() + MODE_REBUILD_PENDING_MAX_S
+                    time.monotonic() + self.MODE_REBUILD_PENDING_MAX_S
                 )
             else:
                 self._mode_rebuild_pending = False

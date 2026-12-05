@@ -1608,6 +1608,11 @@ async def _maybe_push_rtt(room, member):
         or abs(value - previous) >= RTT_PUSH_MIN_DELTA_MS
         or now - last_at >= RTT_PUSH_HEARTBEAT_S
     ):
+        # A single snapshot already includes every member's current RTT.
+        # Coalesce concurrent probes so N replies do not trigger N broadcasts.
+        if now < getattr(room, "_rtt_next_broadcast", 0):
+            return
+        room._rtt_next_broadcast = now + 1.0
         member._rtt_pushed = value
         member._rtt_pushed_at = now
         await broadcast_member_state(room)
@@ -2310,10 +2315,10 @@ async def _member_control_body(room, member):
                 await member.send(f"ERROR NO_PEER {keyword}\n")
                 continue
 
-            # Forward the line VERBATIM. The relay must not "helpfully" rewrite
-            # it: the two clients agree on this format, and a middlebox that
-            # edits it would break every future field addition.
-            await peer.send(text + "\n")
+            # The receiver needs the authenticated sender to demultiplex its
+            # shared queue. Preserve all other fields and their ordering.
+            forwarded = " ".join(p for p in parts if not p.startswith("from="))
+            await peer.send(f"{forwarded} from={member.client_id}\n")
 
             _log(
                 "[DIRECT FWD]",
@@ -2773,6 +2778,14 @@ async def broadcast_member_state(room):
     # `peers=` / `names=` 都是**列表**，同一个 client_id 两条记录会让客户端
     # 画出 4 行却报 5 人（用户 2026-09-29 第 5 条）。
     roster = _roster_members(room)
+    routes = []
+    if room_conn_mode(room) == "auto":
+        for member in roster:
+            if member.client_id and member.client_id != host_cid:
+                route = auto_relay.member_route(room, member.client_id)
+                channel = "network" if route.get("channel") == "network" else "data"
+                routes.append(f"{member.client_id}:{route['active_path']}:{channel}")
+    route_token = ",".join(routes) or "-"
 
     # ============================================================================
     #  ★ v3.9.18：先把每人的那一行**全部拼好**，再并发发送
@@ -2887,7 +2900,7 @@ async def broadcast_member_state(room):
             # 为什么每次都带全表：客户端成员列表的「连接状态」列要显示的是
             # **每个人此刻**的状态，不是"变化过的人"；全表的增量代价是每行
             # 几十字节，换来的是"任何时刻收到的一行都自洽"。
-            f"conn={conn} "
+            f"conn={conn} routes={route_token} "
             "ips=" + (",".join(m.client_id + ":" + _auto_quote(getattr(m, "public_ip", ""), safe="") for m in room.members.values() if getattr(m, "public_ip", "")) or "-") + " "
             # ============================================================
             #  `mode=` —— 房间此刻的连接模式（ADDITIVE）

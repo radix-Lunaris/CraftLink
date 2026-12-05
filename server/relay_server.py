@@ -56,6 +56,7 @@ from admin_api import AdminAPI, RawResponse
 import room_registry
 import room_members
 import auto_relay
+import udp_relay
 from room_members import (
     MembershipMixin,
     RoomMember,
@@ -761,7 +762,7 @@ class Room(MembershipMixin):
 
             try:
                 writer.write(line.encode())
-                await writer.drain()
+                await asyncio.wait_for(writer.drain(), timeout=3)
                 return True
             except Exception:
                 return False
@@ -2184,7 +2185,7 @@ def parse_hello(line):
     # 版本门（ADDITIVE）：新客户端在行尾多挂一个 `ver=<x.y.z>`。中继的版本
     # 检查在下面单独扫描整行，这里只是把它从**按位置解析**的字段里摘掉 ——
     # 否则 `HOST_TUNNEL <room> ver=3.0.8` 会把版本号当成 client_id。
-    parts = [p for p in parts if not p.startswith(("ver=", "caps=", "sid=", "side=", "resume=", "generation=", "peer=", "recover="))]
+    parts = [p for p in parts if not p.startswith(("ver=", "caps=", "sid=", "side=", "resume=", "generation=", "peer=", "recover=", "member="))]
 
     if len(parts) < 2:
         return None, None, "", "", "", "BAD_HANDSHAKE"
@@ -2427,7 +2428,7 @@ async def announce_host_serving_gone(room, room_name, reason, code,
         )
 
 
-async def handle_host(reader, writer, room_name, client_id, username, token=""):
+async def handle_host(reader, writer, room_name, client_id, username, token="", member_room=None):
     peer = safe_peer(writer)
 
     enable_tcp_nodelay(writer)
@@ -2448,6 +2449,12 @@ async def handle_host(reader, writer, room_name, client_id, username, token=""):
         current_host_idle = (
             room.host_idle_seconds() if room is not None else None
         )
+
+    if member_room is not None and room is not member_room:
+        writer.write(b"ERROR HOST_MEMBER_REQUIRED\n")
+        await writer.drain()
+        await close_writer(writer)
+        return
 
     if existing_host is not None and not _same_host_person(
         client_id, current_host_member_id, token, current_host_token,
@@ -2500,11 +2507,13 @@ async def handle_host(reader, writer, room_name, client_id, username, token=""):
     # 只允许**建房**（CREATE / 老式 HOST 首连）走 get_or_create：legacy
     # `HOST <room>` 本来就是老客户端的建房方式。`owner_key` 让"同一个 Owner
     # 重建同一个房间"能带回他上一次显式选过的连接模式。
-    room = await get_or_create_room(room_name, owner_key=client_id)
+    room = member_room if member_room is not None else await get_or_create_room(
+        room_name, owner_key=client_id
+    )
 
     async with room.lock:
 
-        if room.closed:
+        if room.closed or room.closing:
             # Room object died between lookup and attach.
             writer.write(b"ERROR ROOM_CLOSED\n")
             await writer.drain()
@@ -4797,7 +4806,7 @@ async def client_connected(reader, writer):
         #
         # 这不是兼容老版本的路径：见 settings_service 里这个设置项的注释。
         if cfg.RELAY_VERSION and (
-            role in ("CREATE", "JOIN", "HOST", "HOST_TUNNEL", "PLAYER", "AUTO_RESUME", "AUTO_NETWORK")
+            role in ("CREATE", "JOIN", "HOST", "HOST_TUNNEL", "PLAYER", "AUTO_RESUME", "AUTO_NETWORK", "UDP_ATTACH")
         ):
             _ver = ""
 
@@ -5221,6 +5230,11 @@ async def client_connected(reader, writer):
                     username, role=role, room=room_name, peer=peer
                 )
 
+        if role == "UDP_ATTACH":
+            await udp_relay.relay.attach(await resolve_room(room_name), reader, writer,
+                                         client_id, token, auto_relay.extras(line))
+            return
+
         if role == "AUTO_NETWORK":
             room = await resolve_room(room_name)
             await auto_relay.handle_network(room, reader, writer, client_id, token,
@@ -5255,8 +5269,20 @@ async def client_connected(reader, writer):
                 return
 
         if role == "HOST":
+            membership_required = auto_relay.extras(line).get("member") == "1"
+            if membership_required:
+                member = auto_relay.member_for(room, client_id) if room else None
+                if (room is None or room.closed or room.closing or room.owner is None
+                        or member is None or member.closed or member.detached
+                        or room.host_member is not member
+                        or token in ("", "-")
+                        or token not in (member.token, member.guest_token)):
+                    writer.write(b"ERROR HOST_MEMBER_REQUIRED\n")
+                    await writer.drain()
+                    return
             await handle_host(
-                reader, writer, room_name, client_id, username, token
+                reader, writer, room_name, client_id, username, token,
+                member_room=room if membership_required else None,
             )
 
         elif role == "HOST_TUNNEL":
@@ -6426,7 +6452,8 @@ async def host_watchdog():
             for room in list(rooms.values()):
                 idle = room.host_idle_seconds()
 
-                if room.host_writer is None or idle <= timeout:
+                writer = room.host_writer
+                if writer is None or idle <= timeout:
                     continue
 
                 log(
@@ -6436,17 +6463,15 @@ async def host_watchdog():
                     "-> 判定房主开服连接掉线，拆连接（房间保留）",
                 )
 
+                # Close the observed socket before yielding to the audit DB.
+                # A later Host attachment must not inherit this timeout.
+                writer.close()
                 if store is not None:
                     await store.add_event(
                         "host_timeout",
                         room_id=room.name,
                         detail=f"控制连接静默 {int(idle)} 秒，自动拆掉开服连接（房间保留）",
                     )
-
-                # 关掉这条 socket -> host_control_loop 抛错 -> handle_host 的
-                # finally 走**唯一**的清理路径（里面决定"房间销毁还是保留"）。
-                with contextlib.suppress(Exception):
-                    room.host_writer.close()
 
         except asyncio.CancelledError:
             raise
@@ -7211,6 +7236,12 @@ async def main():
     )
 
     log(f"Relay listening on: {addresses}")
+    udp_transport = None
+    try:
+        udp_transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+            lambda: udp_relay.relay, local_addr=(cfg.HOST, cfg.PORT))
+    except OSError as exc:
+        log(f"UDP relay bind failed: {exc}")
 
     status_task = asyncio.create_task(status_loop())
     sync_task = asyncio.create_task(db_sync_loop())
@@ -7242,6 +7273,8 @@ async def main():
         pass
 
     finally:
+        if udp_transport is not None:
+            udp_transport.close()
         for task in background_tasks:
             task.cancel()
 
