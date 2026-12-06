@@ -55,6 +55,7 @@ import logging
 import logging.handlers
 import os
 import sys
+import threading
 import time
 
 from .config import settings as cfgmod
@@ -62,6 +63,7 @@ from .config import settings as cfgmod
 #: 进程级唯一。`logging.getLogger` 本身按名字去重，所以模块被导入几次都只有
 #: 一个 logger、一组 handler。
 _LOGGER = None
+_LOGGER_LOCK = threading.Lock()
 
 #: 日志文件名。和配置同目录下的 logs/。
 LOG_FILENAME = "craftlink-client.log"
@@ -90,39 +92,46 @@ def logger():
     if _LOGGER is not None:
         return _LOGGER
 
-    log = logging.getLogger("mclink")
-    log.setLevel(logging.INFO)
-    # 不加这一句，root logger 会把我们的行再打一遍到 stderr。
-    log.propagate = False
+    with _LOGGER_LOCK:
+        if _LOGGER is not None:
+            return _LOGGER
 
-    if not log.handlers:
-        added = False
+        log = logging.getLogger("mclink")
+        log.setLevel(logging.INFO)
+        # 不加这一句，root logger 会把我们的行再打一遍到 stderr。
+        log.propagate = False
 
-        with contextlib.suppress(Exception):
-            path = log_path()
+        if not log.handlers:
+            added = False
 
-            if path:
-                handler = logging.handlers.TimedRotatingFileHandler(
-                    path,
-                    when="midnight",
-                    backupCount=BACKUP_COUNT,
-                    encoding="utf-8",
-                    delay=True,
-                )
-                handler.setFormatter(
-                    logging.Formatter("%(asctime)s.%(msecs)03d %(message)s",
-                                      "%Y-%m-%d %H:%M:%S")
-                )
-                log.addHandler(handler)
-                added = True
+            with contextlib.suppress(Exception):
+                path = log_path()
 
-        if not added:
-            # 只读安装也必须能跑：丢日志，不丢功能。
-            log.addHandler(logging.NullHandler())
+                if path:
+                    # Open immediately: delay=True only deferred a permissions
+                    # failure until the first record, bypassing the NullHandler
+                    # fallback and potentially printing a logging traceback.
+                    handler = logging.handlers.TimedRotatingFileHandler(
+                        path,
+                        when="midnight",
+                        backupCount=BACKUP_COUNT,
+                        encoding="utf-8",
+                        delay=False,
+                    )
+                    handler.setFormatter(
+                        logging.Formatter("%(asctime)s.%(msecs)03d %(message)s",
+                                          "%Y-%m-%d %H:%M:%S")
+                    )
+                    log.addHandler(handler)
+                    added = True
 
-    _LOGGER = log
+            if not added:
+                # 只读安装也必须能跑：丢日志，不丢功能。
+                log.addHandler(logging.NullHandler())
 
-    return log
+        _LOGGER = log
+
+        return log
 
 
 def close():
@@ -134,17 +143,31 @@ def close():
     """
     global _LOGGER
 
-    if _LOGGER is None:
-        return
+    with _LOGGER_LOCK:
+        if _LOGGER is None:
+            return
 
-    for handler in list(_LOGGER.handlers):
+        for handler in list(_LOGGER.handlers):
+            with contextlib.suppress(Exception):
+                handler.close()
+
+            with contextlib.suppress(Exception):
+                _LOGGER.removeHandler(handler)
+
+        # Late engine/thread writes must not reopen a file after shutdown.
+        # Keep a disabled logger instead of setting _LOGGER to None; the next
+        # application startup explicitly calls reset() to reinitialize it.
         with contextlib.suppress(Exception):
-            handler.close()
+            _LOGGER.addHandler(logging.NullHandler())
 
-        with contextlib.suppress(Exception):
-            _LOGGER.removeHandler(handler)
 
-    _LOGGER = None
+def reset():
+    """Allow a fresh application instance to initialize file logging again."""
+    global _LOGGER
+
+    close()
+    with _LOGGER_LOCK:
+        _LOGGER = None
 
 
 # ============================================================
@@ -235,6 +258,7 @@ __all__ = [
     "log_path",
     "logger",
     "close",
+    "reset",
     "event",
     "raw",
     "write",

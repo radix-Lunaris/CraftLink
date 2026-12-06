@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-theme-preference="system">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#071019">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <title>CraftLink · 联机工作台</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <script src="assets/app.js" defer></script>
+</head>
+<body class="app-body">
+    <a class="skip-link" href="#main-content" data-i18n="跳到主要内容">跳到主要内容</a>
+
+    <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <defs>
+            <symbol id="icon-brand" viewBox="0 0 44 44"><rect x="1" y="1" width="42" height="42" rx="13" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".2"/><path d="m13.5 17.5 8.5-5.5 8.5 5.5v10L22 33l-8.5-5.5v-10Z"/><path d="m13.5 17.5 8.5 5.4 8.5-5.4M22 23v10"/><circle cx="22" cy="12" r="2.5" fill="currentColor"/><circle cx="13.5" cy="27.5" r="2.5" fill="currentColor"/><circle cx="30.5" cy="27.5" r="2.5" fill="currentColor"/></symbol>
+            <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></symbol>
+            <symbol id="icon-rooms" viewBox="0 0 24 24"><path d="m12 3 8.5 4.7v8.6L12 21l-8.5-4.7V7.7L12 3Z"/><path d="m3.8 7.9 8.2 4.5 8.2-4.5M12 12.4V21"/></symbol>
+            <symbol id="icon-network" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+            <symbol id="icon-logs" viewBox="0 0 24 24"><path d="M3 12h4l3-9 4 18 3-9h4"/></symbol>
+            <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l-2.8 2.8a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21h-4v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-2.8-2.8A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-1H3v-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l2.8-2.8a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V3h4v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l2.8 2.8a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1v4h-.1a1.7 1.7 0 0 0-1.4 1Z"/></symbol>
+            <symbol id="icon-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+            <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+            <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+            <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.7-1L20 12M4 12l2.2 5a7 7 0 0 0 11.7-1"/></symbol>
+            <symbol id="icon-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+            <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+            <symbol id="icon-host" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M8 9h8M8 13h4"/></symbol>
+            <symbol id="icon-release" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></symbol>
+            <symbol id="icon-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/></symbol>
+            <symbol id="icon-account" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+            <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+            <symbol id="icon-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/></symbol>
+            <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></symbol>
+            <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></symbol>
+            <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L16.5 3.5Z"/></symbol>
+            <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+            <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+        </defs>
+    </svg>
+
+    <div class="studio-shell">
+        <header class="studio-header">
+            <a class="brand" href="#home" data-page-target="home" aria-label="CraftLink">
+                <svg class="brand-mark" aria-hidden="true"><use href="#icon-brand"></use></svg>
+                <span class="brand-copy"><strong>CraftLink</strong><span>CONNECTION STUDIO</span></span>
+            </a>
+            <nav class="nav studio-nav" aria-label="主导航" data-i18n-aria-label="主导航">
+                <button type="button" class="nav-link active" data-page-target="home" aria-current="page"><svg class="icon nav-icon" aria-hidden="true"><use href="#icon-home"></use></svg><span data-nav-label="home">联机工作台</span></button>
+                <button type="button" class="nav-link" data-page-target="rooms"><svg class="icon nav-icon" aria-hidden="true"><use href="#icon-rooms"></use></svg><span data-nav-label="rooms">房间大厅</span></button>
+                <button type="button" class="nav-link" data-page-target="network"><svg class="icon nav-icon" aria-hidden="true"><use href="#icon-network"></use></svg><span data-nav-label="network">连接状态</span></button>
+                <button type="button" class="nav-link" data-page-target="logs"><svg class="icon nav-icon" aria-hidden="true"><use href="#icon-logs"></use></svg><span data-nav-label="logs">运行日志</span></button>
+                <button type="button" class="nav-link" data-page-target="settings"><svg class="icon nav-icon" aria-hidden="true"><use href="#icon-settings"></use></svg><span data-nav-label="settings">设置与账号</span></button>
+            </nav>
+            <div class="header-presence">
+                <span class="top-badge server-badge" id="server-badge" title="服务器状态" data-i18n-title="服务器状态"><span class="status-dot" id="server-status-dot"></span><span class="server-presence-copy"><small data-i18n="服务器">服务器</small><span class="badge-value" id="server-status">未测试</span></span></span>
+                <span class="top-badge room-badge" id="room-badge"><svg class="icon" aria-hidden="true"><use href="#icon-rooms"></use></svg><span class="badge-value" id="header-room">未加入房间</span></span>
+                <button type="button" class="account-badge" data-page-target="settings" title="设置与账号" data-i18n-title="设置与账号"><span class="avatar" id="account-avatar">?</span><span class="account-copy"><span id="header-account" data-i18n="未登录">未登录</span><small id="header-role">LOCAL</small></span></button>
+            </div>
+            <span class="sr-only" id="topbar-page">联机工作台</span>
+        </header>
+
+        <main class="wrap studio-main" id="main-content" tabindex="-1">
+            <div class="sync-banner" id="sync-banner" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg><span id="sync-message"></span></div>
+
+            <section class="page active" data-page="home" aria-labelledby="home-title">
+                <header class="page-heading editorial-heading"><div><div class="eyebrow"><span></span>01 / CONNECTION STUDIO</div><h1 id="home-title">联机工作台</h1><p data-i18n="创建或加入房间，选择通道，然后开始与朋友联机。">创建或加入房间，选择通道，然后开始与朋友联机。</p></div><span class="page-mark">LINK<br>LOCAL</span></header>
+
+                <div class="home-stage">
+                    <section class="card connection-card" aria-labelledby="current-connection-title">
+                        <div class="connection-copy">
+                            <div class="card-kicker" id="current-connection-title" data-i18n="当前连接">当前连接</div>
+                            <div class="connection-state"><span class="status-dot large" id="home-state-dot"></span><strong id="home-state">—</strong></div>
+                            <p class="connection-path" id="home-path">—</p>
+                            <div class="connection-footnote"><span class="tiny-cross">+</span><span data-i18n="本机实时链路">本机实时链路</span></div>
+                        </div>
+                        <div class="link-visual" aria-hidden="true">
+                            <div class="orbit orbit-outer"></div><div class="orbit orbit-middle"></div><div class="orbit orbit-inner"></div>
+                            <div class="route route-one"></div><div class="route route-two"></div>
+                            <div class="network-core"><span></span></div>
+                            <span class="visual-node node-local"><i></i>YOU</span><span class="visual-node node-relay"><i></i>LINK</span><span class="visual-node node-peer"><i></i>PEERS</span>
+                            <span class="coordinate coordinate-a">34° / TCP</span><span class="coordinate coordinate-b">UDP / P2P</span>
+                        </div>
+                        <svg class="connection-icon" aria-hidden="true"><use href="#icon-network"></use></svg>
+                    </section>
+
+                    <section class="card room-control-card" aria-labelledby="room-control-title">
+                        <div class="card-heading"><div><span class="section-index">ROOM / 01</span><h2 id="room-control-title" data-i18n="房间与身份">房间与身份</h2><p id="home-room-summary" data-i18n="输入房间名，创建新房间或加入朋友的房间。">输入房间名，创建新房间或加入朋友的房间。</p></div><svg class="icon card-heading-icon" aria-hidden="true"><use href="#icon-rooms"></use></svg></div>
+                        <form id="room-form" class="room-form">
+                            <label class="sr-only" for="room-name" data-i18n="房间名">房间名</label>
+                            <div class="room-input-row"><input class="field" id="room-name" name="room" type="text" maxlength="80" autocomplete="off" placeholder="房间名" data-i18n-placeholder="房间名"><button type="button" class="icon-button random-room" data-action="random_room" title="随机房间名" data-i18n-title="随机房间名" aria-label="随机房间名" data-i18n-aria-label="随机房间名"><svg class="icon" aria-hidden="true"><use href="#icon-dice"></use></svg></button></div>
+                            <div class="button-row room-primary-actions"><button type="button" class="button primary" data-action="create_room" data-collect-room data-button-key="create_room"><span data-i18n="创建房间">创建房间</span></button><button type="submit" class="button" data-action="join_room" data-collect-room data-button-key="join_room"><span data-i18n="加入房间">加入房间</span></button></div>
+                        </form>
+                        <div class="current-room-details" id="current-room-details" aria-live="polite"></div>
+                        <div class="room-command-groups">
+                            <div class="button-row room-secondary-actions"><button type="button" class="button compact" data-action="leave_room" data-button-key="leave_room"><span data-i18n="退出房间">退出房间</span></button><button type="button" class="button compact" data-action="show_members" data-button-key="members"><svg class="icon" aria-hidden="true"><use href="#icon-users"></use></svg><span data-i18n="房间成员">房间成员</span></button><button type="button" class="button compact danger-ghost" data-action="delete_room" data-button-key="delete_room"><svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg><span data-i18n="删除我的房间">删除我的房间</span></button></div>
+                            <div class="host-actions"><button type="button" class="button host-button" data-action="claim_host" data-button-key="claim_host"><svg class="icon" aria-hidden="true"><use href="#icon-host"></use></svg><span data-i18n="认领主机身份 (host)">认领主机身份 (host)</span></button><button type="button" class="button compact" data-action="release_host" data-button-key="release_host"><svg class="icon" aria-hidden="true"><use href="#icon-release"></use></svg><span data-i18n="释放主机身份">释放主机身份</span></button></div>
+                        </div>
+                    </section>
+
+                    <section class="address-box" aria-label="连接地址" data-i18n-aria-label="连接地址"><div class="address-leading"><span class="address-pulse"></span><span class="address-label" data-i18n="连接地址">连接地址</span></div><code class="address-value" id="home-address">—</code><button type="button" class="button compact" data-action="copy_address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><span data-i18n="复制">复制</span></button></section>
+
+                    <section class="card control-card mode-card" aria-labelledby="mode-title">
+                        <div class="card-heading"><div><span class="section-index">PATH / 03</span><h2 id="mode-title" data-i18n="连接模式">连接模式</h2><p data-i18n="按网络环境选择中继、直连或自动协商。">按网络环境选择中继、直连或自动协商。</p></div></div>
+                        <div class="mode-grid" role="group" aria-label="连接模式" data-i18n-aria-label="连接模式">
+                            <button type="button" class="mode-tile" data-action="mode" data-value="relay" data-button-key="mode" aria-pressed="false"><span class="mode-code">01</span><span class="mode-name" data-i18n="中继">中继</span><span class="mode-description" data-i18n="稳定兼容">稳定兼容</span></button>
+                            <button type="button" class="mode-tile" data-action="mode" data-value="stun" data-button-key="mode" aria-pressed="false"><span class="mode-code">02</span><span class="mode-name" data-i18n="P2P 直连">P2P 直连</span><span class="mode-description" data-i18n="低延迟直连">低延迟直连</span></button>
+                            <button type="button" class="mode-tile" data-action="mode" data-value="auto" data-button-key="mode" aria-pressed="false"><span class="mode-code">03</span><span class="mode-name">AUTO</span><span class="mode-description" data-i18n="自动选择通路">自动选择通路</span></button>
+                        </div>
+                        <div class="identity-readout"><span data-i18n="当前身份">当前身份</span><strong id="home-role">—</strong><small data-i18n="身份由房间 Host 认领状态决定">身份由房间 Host 认领状态决定</small></div>
+                    </section>
+
+                    <div class="quick-metrics" aria-label="实时指标" data-i18n-aria-label="实时指标">
+                        <div class="quick-metric"><span class="metric-number">01</span><span data-i18n="中转延迟">中转延迟</span><strong id="home-ping">—</strong><small>RELAY RTT</small></div>
+                        <div class="quick-metric"><span class="metric-number">02</span><span data-i18n="对端延迟">对端延迟</span><strong id="home-peer-ping">—</strong><small>PEER RTT</small></div>
+                        <div class="quick-metric"><span class="metric-number">03</span><span data-i18n="实时速度">实时速度</span><strong id="home-speed">—</strong><small>THROUGHPUT</small></div>
+                        <div class="quick-metric"><span class="metric-number">04</span><span data-i18n="累计流量">累计流量</span><strong id="home-traffic">—</strong><small>DATA LEDGER</small></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="page" data-page="rooms" aria-labelledby="rooms-title" hidden>
+                <header class="page-heading editorial-heading"><div><div class="eyebrow"><span></span>02 / ROOM DISCOVERY</div><h1 id="rooms-title">房间大厅</h1><p data-i18n="浏览在线房间，选中一行后即可加入。">浏览在线房间，选中一行后即可加入。</p></div><span class="page-mark">FIND<br>YOUR<br>CREW</span></header>
+                <div class="rooms-layout">
+                    <aside class="card rooms-command"><span class="section-index">DISCOVER / LIVE</span><h2 data-i18n="找到下一段旅程">找到下一段旅程</h2><p class="toolbar-hint" id="room-list-hint" aria-live="polite">点击刷新获取房间列表</p><div class="discovery-signal" aria-hidden="true"><span></span><span></span><span></span><i></i></div><div class="command-buttons"><button type="button" class="button" data-action="rooms_refresh" data-button-key="rooms_refresh"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg><span data-i18n="刷新房间">刷新房间</span></button><button type="button" class="button primary" id="join-selected" data-action="join_selected"><span data-i18n="加入选中房间">加入选中房间</span></button></div><small data-i18n="选中一行，或双击直接加入">选中一行，或双击直接加入</small></aside>
+                    <section class="card table-card rooms-directory"><div class="directory-heading"><span>ONLINE DIRECTORY</span><span class="live-chip"><span class="live-dot"></span>LIVE</span></div><div class="table-scroll rooms-table-scroll"><table class="data-table rooms-table" id="rooms-table"><thead id="rooms-head"><tr><th data-i18n="房间">房间</th><th data-i18n="房主">房主</th><th data-i18n="主机">主机</th><th data-i18n="房间内在线">房间内在线</th><th data-i18n="已加入世界">已加入世界</th><th data-i18n="状态">状态</th></tr></thead><tbody id="rooms-body"></tbody></table></div></section>
+                </div>
+            </section>
+
+            <section class="page" data-page="network" aria-labelledby="network-title" hidden>
+                <header class="page-heading editorial-heading"><div><div class="eyebrow"><span></span>03 / LIVE TELEMETRY</div><h1 id="network-title">连接状态</h1><p data-i18n="实时查看通道、NAT、延迟、流量与每个对端的连接详情。">实时查看通道、NAT、延迟、流量与每个对端的连接详情。</p></div><span class="page-mark">SIGNAL<br>/ DATA</span></header>
+                <div class="network-layout">
+                    <section class="card status-card network-status-panel" aria-labelledby="runtime-status-title"><div class="card-heading"><div><span class="section-index">TELEMETRY / ALL</span><h2 id="runtime-status-title" data-i18n="运行状态">运行状态</h2><p data-i18n="所有数据均来自本机客户端的实时快照。">所有数据均来自本机客户端的实时快照。</p></div><span class="live-chip"><span class="live-dot"></span>LIVE</span></div><div class="status-grid" id="status-grid"></div></section>
+                    <section class="card table-card connection-details network-stream-panel" aria-labelledby="connection-details-title"><div class="card-heading"><div><span class="section-index">PEER / STREAMS</span><h2 id="connection-details-title" data-i18n="连接详情">连接详情</h2><p data-i18n="每条对端链路的完整实时字段。">每条对端链路的完整实时字段。</p></div><svg class="icon card-heading-icon" aria-hidden="true"><use href="#icon-network"></use></svg></div><div class="table-scroll"><table class="data-table dynamic-table" id="connections-table"><thead id="connections-head"></thead><tbody id="connections-body"></tbody></table></div></section>
+                </div>
+            </section>
+
+            <section class="page logs-page" data-page="logs" aria-labelledby="logs-title" hidden>
+                <header class="page-heading editorial-heading"><div><div class="eyebrow"><span></span>04 / RUNTIME JOURNAL</div><h1 id="logs-title">运行日志</h1><p data-i18n="诊断连接问题时，可复制或下载完整日志。">诊断连接问题时，可复制或下载完整日志。</p></div><span class="page-mark">TRACE<br>EVERY<br>HOP</span></header>
+                <div class="logs-layout">
+                    <section class="log-window" aria-label="运行日志" data-i18n-aria-label="运行日志"><div class="log-window-bar"><span></span><span></span><span></span><small>craftlink.log</small><b>READ ONLY</b></div><pre class="log-output" id="log-output" tabindex="0" aria-label="运行日志" data-i18n-aria-label="运行日志"></pre></section>
+                    <aside class="card logs-command"><span class="section-index">JOURNAL / TOOLS</span><h2 data-i18n="留住现场">留住现场</h2><p data-i18n="日志包含本机运行与连接诊断信息。">日志包含本机运行与连接诊断信息。</p><div class="command-buttons"><button type="button" class="button compact" data-action="copy_log"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg><span data-i18n="复制">复制</span></button><button type="button" class="button compact" id="download-logs"><svg class="icon" aria-hidden="true"><use href="#icon-download"></use></svg><span data-i18n="下载日志">下载日志</span></button><button type="button" class="button compact danger-ghost" data-action="clear_log"><svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg><span data-i18n="清空日志">清空日志</span></button><button type="button" class="button compact" data-action="open_config"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg><span data-i18n="打开配置目录">打开配置目录</span></button></div><span class="log-format">UTF-8<br>PLAIN TEXT<br>LOCAL JOURNAL</span></aside>
+                </div>
+            </section>
+
+            <section class="page" data-page="settings" aria-labelledby="settings-title" hidden>
+                <header class="page-heading editorial-heading"><div><div class="eyebrow"><span></span>05 / CLIENT PREFERENCES</div><h1 id="settings-title">设置与账号</h1><p data-i18n="管理本机端口、中转服务器、账号与界面外观。">管理本机端口、中转服务器、账号与界面外观。</p></div><span class="page-mark">TUNE<br>YOUR<br>LINK</span></header>
+                <div class="settings-grid">
+                    <section class="card settings-card account-settings" aria-labelledby="account-settings-title"><div class="card-heading"><div><span class="section-index">IDENTITY / YOU</span><h2 id="account-settings-title" data-i18n="账号">账号</h2><p data-i18n="登录后创建或加入房间，账号凭据由本机应用管理。">登录后创建或加入房间，账号凭据由本机应用管理。</p></div><svg class="icon card-heading-icon" aria-hidden="true"><use href="#icon-account"></use></svg></div><div class="account-panel"><span class="avatar account-avatar-large" id="settings-account-avatar">?</span><div class="account-panel-copy"><strong id="settings-account-label" data-i18n="未登录">未登录</strong><p id="settings-account-hint"></p><div class="account-meta" id="account-meta"></div></div></div><div class="button-row form-actions"><button type="button" class="button primary" id="login-open"><span data-i18n="登录">登录</span></button><button type="button" class="button" data-action="logout" data-button-key="logout"><span data-i18n="退出登录">退出登录</span></button><button type="button" class="button compact" id="rename-open" data-button-key="rename"><svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg><span data-i18n="修改用户名">修改用户名</span></button></div></section>
+
+                    <section class="card settings-card server-settings" aria-labelledby="server-settings-title"><div class="card-heading"><div><span class="section-index">RELAY / ENDPOINT</span><h2 id="server-settings-title" data-i18n="中转服务器">中转服务器</h2><p data-i18n="测试或修改账号与房间服务地址。">测试或修改账号与房间服务地址。</p></div><svg class="icon card-heading-icon" aria-hidden="true"><use href="#icon-server"></use></svg></div><form id="server-form"><div class="form-grid server-form-grid"><label class="form-field"><span data-i18n="服务器地址">服务器地址</span><input class="field mono-input" id="server-host" name="server_host" type="text" required autocomplete="off" spellcheck="false"></label><label class="form-field port-field"><span data-i18n="端口">端口</span><input class="field mono-input" id="server-port" name="server_port" type="number" min="1" max="65535" required inputmode="numeric"></label></div><div class="button-row form-actions"><button type="submit" class="button primary" data-action="set_server"><span data-i18n="保存服务器">保存服务器</span></button><button type="button" class="button" data-action="test_server" data-collect-server><span data-i18n="测试服务器">测试服务器</span></button><button type="button" class="button compact" data-action="reset_server"><span data-i18n="恢复默认">恢复默认</span></button></div></form></section>
+
+                    <section class="card settings-card ports-settings" aria-labelledby="ports-settings-title"><div class="card-heading"><div><span class="section-index">LOCAL / ROUTES</span><h2 id="ports-settings-title" data-i18n="代理与房间配置">代理与房间配置</h2><p data-i18n="端口和人数修改需逐项提交。">端口和人数修改需逐项提交。</p></div><svg class="icon card-heading-icon" aria-hidden="true"><use href="#icon-network"></use></svg></div><div class="config-list">
+                        <form class="config-form" data-config-key="mc_port"><label class="form-field" for="mc-port"><span data-i18n="Host 目标端口">Host 目标端口</span><small data-i18n="Host 本机服务监听端口">Host 本机服务监听端口</small></label><div class="config-input-row"><input class="field mono-input" id="mc-port" name="value" type="number" min="1" max="65535" required inputmode="numeric"><button type="submit" class="button compact primary" data-action="commit_port"><span data-i18n="确定">确定</span></button></div></form>
+                        <form class="config-form" data-config-key="local_port"><label class="form-field" for="local-port"><span data-i18n="Player 本地代理端口">Player 本地代理端口</span><small data-i18n="应用连接本机代理端口">应用连接本机代理端口</small></label><div class="config-input-row"><input class="field mono-input" id="local-port" name="value" type="number" min="1" max="65535" required inputmode="numeric"><button type="submit" class="button compact primary" data-action="commit_port"><span data-i18n="确定">确定</span></button></div></form>
+                        <form class="config-form" data-config-key="max_players"><label class="form-field" for="max-players"><span data-i18n="人数上限">人数上限</span><small data-i18n="2–64 人（含 Host），默认 8；建房后锁定">2–64 人（含 Host），默认 8；建房后锁定</small></label><div class="config-input-row"><input class="field mono-input" id="max-players" name="value" type="number" min="2" max="64" required inputmode="numeric"><button type="submit" class="button compact primary" data-action="commit_max_players"><span data-i18n="确定">确定</span></button></div></form>
+                    </div></section>
+
+                    <section class="card settings-card appearance-settings" aria-labelledby="appearance-title"><div class="card-heading"><div><span class="section-index">STUDIO / THEME</span><h2 id="appearance-title" data-i18n="外观与语言">外观与语言</h2><p data-i18n="主题可跟随系统，语言切换会立即生效。">主题可跟随系统，语言切换会立即生效。</p></div><svg class="icon card-heading-icon" aria-hidden="true"><use href="#icon-settings"></use></svg></div><div class="preference-list"><label class="preference-row" for="language-select"><span><strong data-i18n="语言">语言</strong><small data-i18n="界面显示语言">界面显示语言</small></span><select class="field select-field" id="language-select"><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option></select></label><label class="preference-row" for="theme-select"><span><strong data-i18n="主题">主题</strong><small data-i18n="亮色、暗色或跟随系统">亮色、暗色或跟随系统</small></span><select class="field select-field" id="theme-select"><option value="dark" data-i18n="暗色">暗色</option><option value="light" data-i18n="亮色">亮色</option><option value="system" data-i18n="跟随系统">跟随系统</option></select></label></div></section>
+                </div>
+            </section>
+        </main>
+
+        <footer class="footer"><span>CraftLink / <span data-i18n="本机客户端">本机客户端</span></span><span class="footer-route">LOCALHOST · PRIVATE SESSION</span><span id="app-version">LOCAL</span></footer>
+    </div>
+
+    <aside class="action-dock" aria-label="联机操作" data-i18n-aria-label="联机操作">
+        <div class="dock-status"><span class="live-dot" id="sidebar-live-dot"></span><span><small data-i18n="本机服务运行中">本机服务运行中</small><strong>LINK CONTROL</strong></span></div>
+        <span class="dock-version" id="sidebar-version">LOCAL</span>
+        <div class="dock-actions"><button type="button" class="button primary start-button" data-action="start" data-button-key="start"><svg class="icon" aria-hidden="true"><use href="#icon-play"></use></svg><span data-i18n="开始连接">开始连接</span></button><button type="button" class="button subtle stop-button" data-action="stop" data-button-key="stop"><svg class="icon" aria-hidden="true"><use href="#icon-stop"></use></svg><span data-i18n="停止">停止</span></button></div>
+        <span class="sr-only" data-i18n="网络通道独立于游戏">网络通道独立于游戏</span>
+    </aside>
+
+    <dialog class="modal login-modal" id="login-dialog" aria-labelledby="login-title"><form id="login-form"><div class="modal-head"><div><span class="modal-kicker">ACCOUNT ACCESS</span><h2 id="login-title" data-i18n="登录 CraftLink">登录 CraftLink</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="关闭" data-i18n-aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></div><fieldset id="login-fields"><div class="form-grid login-server-grid"><label class="form-field"><span data-i18n="服务器地址">服务器地址</span><input class="field mono-input" id="login-host" name="server_host" type="text" required autocomplete="off" spellcheck="false"></label><label class="form-field port-field"><span data-i18n="端口">端口</span><input class="field mono-input" id="login-port" name="server_port" type="number" min="1" max="65535" required inputmode="numeric"></label></div><label class="form-field"><span data-i18n="用户名">用户名</span><input class="field" id="login-username" name="username" type="text" required maxlength="64" autocomplete="username"></label><label class="form-field"><span data-i18n="密码">密码</span><input class="field" id="login-password" name="password" type="password" required autocomplete="current-password"></label><label class="checkbox-row"><input id="login-remember" name="remember" type="checkbox"><span data-i18n="记住密码（由本机应用加密保存）">记住密码（由本机应用加密保存）</span></label><p class="form-note" data-i18n="密码仅提交给本机应用，不会保存在浏览器存储中。">密码仅提交给本机应用，不会保存在浏览器存储中。</p></fieldset><p class="dialog-status" id="login-status" role="status" aria-live="polite"></p><div class="modal-actions"><button type="button" class="button" data-dialog-close data-i18n="取消">取消</button><button type="submit" class="button primary busy-button" id="login-submit"><span class="spinner" hidden></span><span class="button-label" data-i18n="登录">登录</span></button></div></form></dialog>
+
+    <dialog class="modal rename-modal" id="rename-dialog" aria-labelledby="rename-title"><form id="rename-form"><div class="modal-head"><div><span class="modal-kicker">DISPLAY NAME</span><h2 id="rename-title" data-i18n="修改用户名">修改用户名</h2></div><button type="button" class="icon-button" data-dialog-close aria-label="关闭" data-i18n-aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></div><fieldset id="rename-fields"><label class="form-field"><span data-i18n="新的用户名">新的用户名</span><input class="field" id="rename-new-name" name="new_name" type="text" required minlength="2" maxlength="32" autocomplete="off"></label><p class="form-note" data-i18n="2–32 个字符，不能包含空白；改名后立即生效。">2–32 个字符，不能包含空白；改名后立即生效。</p></fieldset><p class="dialog-status" id="rename-status" role="status" aria-live="polite"></p><div class="modal-actions"><button type="button" class="button" data-dialog-close data-i18n="取消">取消</button><button type="submit" class="button primary busy-button" id="rename-submit"><span class="spinner" hidden></span><span class="button-label" data-i18n="确定">确定</span></button></div></form></dialog>
+
+    <dialog class="modal members-modal" id="members-dialog" aria-labelledby="members-title"><div class="modal-head"><div><span class="modal-kicker">ROOM DIRECTORY</span><h2 id="members-title" data-i18n="房间成员">房间成员</h2><p id="members-room-name"></p></div><button type="button" class="icon-button" data-members-close aria-label="关闭" data-i18n-aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></div><div class="table-scroll members-table-scroll"><table class="data-table dynamic-table" id="members-table"><thead id="members-head"></thead><tbody id="members-body"></tbody></table></div><div class="modal-actions"><button type="button" class="button" data-members-close data-i18n="关闭">关闭</button></div></dialog>
+
+    <dialog class="modal confirm-modal" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message"><form method="dialog" id="confirm-form"><div class="confirm-symbol"><svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg></div><h2 id="confirm-title" data-i18n="确认操作">确认操作</h2><p id="confirm-message"></p><div class="modal-actions"><button type="submit" class="button" value="cancel" data-i18n="取消">取消</button><button type="submit" class="button primary" id="confirm-accept" value="confirm" data-i18n="确定">确定</button></div></form></dialog>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+    <noscript><div class="noscript-message">CraftLink 需要启用 JavaScript 才能连接本机服务。</div></noscript>
+</body>
+</html>

@@ -53,13 +53,17 @@ def main():
       VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 ''', encoding="utf-8")
         with log_path.open("w", encoding="utf-8") as log:
+            built_files = []
             for name, console in (("CraftLink", False), ("CraftLink-console", True)):
                 command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     "--onefile", "--name", name, "--distpath", str(tmp / "dist"),
                     "--workpath", str(tmp / "work" / name), "--specpath", str(tmp),
-                    "--paths", str(CLIENT), "--collect-all", "customtkinter", "--version-file", str(resource),
+                    "--paths", str(CLIENT), "--collect-all", "customtkinter",
+                    "--collect-all", "webview", "--collect-all", "pythonnet",
+                    "--version-file", str(resource),
                     "--icon", str(CLIENT / "mclink/assets/app.ico"),
                     "--add-data", str(CLIENT / "mclink/assets") + os.pathsep + "mclink/assets",
+                    "--add-data", str(CLIENT / "mclink/webui/assets") + os.pathsep + "mclink/webui/assets",
                     "--console" if console else "--windowed", str(CLIENT / "main.py")]
                 result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
                 log.flush()
@@ -77,6 +81,10 @@ def main():
                         or state.get("external_address_profile_loaded") is not False):
                     print(f"{name} frozen self-test failed: {checked.stderr.decode(errors='replace')[-2000:]}")
                     return 1
+                built_files.append((built, state))
+            # Publish only after BOTH executables passed their frozen self-test.
+            # A failure in the second build must never leave a mixed-version pair.
+            for built, state in built_files:
                 destination = output / built.name
                 destination.write_bytes(built.read_bytes())
                 artifacts.append({"file": destination.relative_to(ROOT).as_posix(), "bytes": destination.stat().st_size,

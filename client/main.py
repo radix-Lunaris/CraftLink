@@ -15,7 +15,17 @@ def main():
     parser.add_argument("--network-report", type=Path,
                         help="逐个检测 STUN/DNS 并保存报告；不更改网络设置")
     parser.add_argument("--relay-host", help="网络诊断的中继域名；默认使用已有配置")
+    parser.add_argument("--native-ui", action="store_true",
+                        help="使用兼容的 CustomTkinter 桌面界面（默认是本机 Web UI）")
+    parser.add_argument("--no-browser", action="store_true",
+                        help="仅启动本机 Web 服务，不打开内嵌窗口")
+    parser.add_argument("--external-browser", action="store_true",
+                        help="开发调试用：改用外部浏览器打开 Web UI（EXE 默认内嵌窗口）")
+    parser.add_argument("--ui-port", type=int, default=0,
+                        help="本机 Web UI 端口；默认由系统安全地分配空闲端口")
     args = parser.parse_args()
+    if not 0 <= args.ui_port <= 65535:
+        parser.error("--ui-port 必须在 0-65535 之间（0 表示自动分配）")
     from mclink.config.settings import APP_VERSION, APP_REVISION
     if args.network_report:
         import asyncio
@@ -60,10 +70,34 @@ def main():
                     if app:
                         app.engine.shutdown()
                     root.destroy()
+                    # Drop the module logger before the global logging shutdown;
+                    # the Web smoke below must not inherit a closed file handler.
+                    from mclink import log as logmod
+                    logmod.close()
                     import logging
                     logging.shutdown()
+        # The default UI is the headless local Web service. Exercise its real
+        # loopback server and state schema without contacting a relay.
+        import http.client
+        from mclink.webui.app import create_service
+        web = create_service(open_browser=False)
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", web.server.port, timeout=8)
+            connection.request("GET", "/api/state", headers={
+                "X-CraftLink-Token": web.server.token,
+                "Host": "127.0.0.1",
+            })
+            response = connection.getresponse()
+            payload = json.loads(response.read().decode("utf-8"))
+            assert response.status == 200 and payload["ok"] is True
+            assert set(payload["pages"]) == {"home", "rooms", "network", "logs", "settings"}
+            web_smoke = "ok"
+        finally:
+            web.root.destroy()
+            web.wait_closed()
         from mclink.config import defaults
-        result = {"ui": "customtkinter", "ui_smoke": "ok", "version": APP_VERSION, "revision": APP_REVISION,
+        result = {"ui": "web+controller", "ui_smoke": "ok", "web_smoke": web_smoke,
+                  "version": APP_VERSION, "revision": APP_REVISION,
                   "external_address_profile_loaded": bool(defaults._PROFILE),
                   "public_placeholder_defaults": defaults.DEFAULT_SERVER_HOST == defaults.PUBLIC_SERVER_HOST and defaults.UPDATE_URL == defaults.PUBLIC_UPDATE_URL,
                   "protocol": CAPABILITY, "self_test": "ok"}
@@ -74,7 +108,8 @@ def main():
             print(encoded)
         return 0
     from mclink.gui.app import run
-    run()
+    run(native=args.native_ui, open_browser=not args.no_browser,
+        port=args.ui_port, external_browser=args.external_browser)
     return 0
 
 

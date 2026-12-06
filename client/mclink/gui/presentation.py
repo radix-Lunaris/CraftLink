@@ -171,6 +171,12 @@ UI_REFRESH_MS = 1000   # status panel refresh interval
 #: 2 秒一次 = 一个只发几十字节的 ROOMS 查询，肉眼看是实时的。
 ROOM_LIST_REFRESH_MS = 2000
 
+# Hard bounds for the silent mode-rebuild window and deferred host-gone UI
+# handling. These were referenced by the controller but never defined, which
+# turned the affected recovery paths into NameError failures.
+MODE_SWITCH_SILENT_MAX_S = 60.0
+HOST_GONE_DEFER_MAX_S = 60.0
+
 MAX_LOG_LINES = 500
 
 MODE_RELAY = "relay"
@@ -1639,7 +1645,9 @@ def acquire_single_instance():
 
         from ..config import settings as settings_mod
 
-        path = os.path.join(settings_mod.config_dir(), "craftlink.lock")
+        directory = settings_mod.config_dir()
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, "craftlink.lock")
         handle = open(path, "a+", encoding="utf-8")
 
         try:

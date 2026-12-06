@@ -69,9 +69,10 @@ import hmac
 import json
 import os
 import sys
+import tempfile
 
 #: Bump to invalidate every stored credential (format change).
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 #: Deliberately modest. This is not defending against an offline attack by
 #: somebody who already has the file AND the machine -- see the docstring.
@@ -88,14 +89,47 @@ PREFS_SUFFIX = ".prefs"
 
 def _storage_path():
     """Where the credential file lives. Sibling of the config file."""
-    base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    directory = os.path.join(base, "MC-Link")
+    # Keep settings and credentials together on every platform, including
+    # XDG_CONFIG_HOME on Linux instead of silently choosing ~/MC-Link.
+    from .settings import config_dir
 
-    return os.path.join(directory, "credentials.dat")
+    return os.path.join(config_dir(), "credentials.dat")
 
 
 def _prefs_path():
     return _storage_path() + PREFS_SUFFIX
+
+
+def _associated_data(app_version, username):
+    """Authenticated metadata for FORMAT_VERSION 2 credentials."""
+    return json.dumps(
+        [FORMAT_VERSION, str(app_version or ""), username],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def _atomic_write_json(path, payload):
+    """Write a credential/preference file without exposing a partial JSON."""
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=".craftlink-credential-", dir=directory or None,
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        try:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        except OSError:
+            pass
 
 
 def _machine_secret():
@@ -189,7 +223,11 @@ def save(username, password, app_version):
             a ^ b for a, b in zip(raw, _keystream(key, len(raw), nonce))
         )
 
-        auth = hmac.new(key, salt + nonce + blob, hashlib.sha256).digest()
+        auth = hmac.new(
+            key,
+            _associated_data(app_version, username) + salt + nonce + blob,
+            hashlib.sha256,
+        ).digest()
 
         payload = {
             "format": FORMAT_VERSION,
@@ -202,13 +240,7 @@ def save(username, password, app_version):
         }
 
         path = _storage_path()
-        directory = os.path.dirname(path)
-
-        if directory:
-            os.makedirs(directory, exist_ok=True)
-
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh)
+        _atomic_write_json(path, payload)
 
         # Owner-only where the OS supports it. Best effort: on Windows the
         # ACL is inherited from the profile directory, which is already
@@ -239,13 +271,7 @@ def save_remember_choice(remember):
     """
     try:
         path = _prefs_path()
-        directory = os.path.dirname(path)
-
-        if directory:
-            os.makedirs(directory, exist_ok=True)
-
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"remember": bool(remember)}, fh)
+        _atomic_write_json(path, {"remember": bool(remember)})
 
         return True
     except Exception:
@@ -314,7 +340,9 @@ def load(app_version):
         key = _derive_key(salt)
 
         expected = hmac.new(
-            key, salt + nonce + blob, hashlib.sha256
+            key,
+            _associated_data(payload.get("app_version"), username) + salt + nonce + blob,
+            hashlib.sha256,
         ).digest()
 
         if not hmac.compare_digest(expected, auth):

@@ -360,13 +360,48 @@ def load_config():
             return cfg
 
         known = {f for f in ClientConfig().__dataclass_fields__}
+        text_fields = {
+            "server_host", "update_url", "username", "client_id", "role",
+            "room", "mc_host", "ui_language", "ui_theme", "local_host", "mode",
+        }
+        int_fields = {"server_port", "mc_port", "max_tunnels", "max_players", "local_port"}
 
+        # JSON is untrusted input: a syntactically valid file can still contain
+        # arrays/objects/wrong scalar types from manual edits or older builds.
+        # Reject only the bad field and preserve every other valid setting.
         for key, value in data.items():
             if key not in known:
                 continue
             if key == "client_id" and not value:
                 continue
-            setattr(cfg, key, value)
+            if key in text_fields:
+                if isinstance(value, str):
+                    setattr(cfg, key, value)
+                continue
+            if key in int_fields:
+                if isinstance(value, bool):
+                    continue
+                try:
+                    setattr(cfg, key, int(value))
+                except (TypeError, ValueError, OverflowError):
+                    pass
+                continue
+            if key == "reconnect_delay":
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    setattr(cfg, key, float(value))
+                continue
+            if key == "first_run":
+                if isinstance(value, bool):
+                    setattr(cfg, key, value)
+
+        # Appearance is consumed during controller construction, before the
+        # full connection validator runs, so normalize it here as well.
+        if cfg.ui_language not in UI_LANGUAGES:
+            cfg.ui_language = "zh"
+        if cfg.ui_theme not in UI_THEMES:
+            cfg.ui_theme = "dark"
+        if cfg.mode not in ("relay", "stun", "auto"):
+            cfg.mode = "relay"
 
     except Exception:
         # A corrupt config must never block startup.

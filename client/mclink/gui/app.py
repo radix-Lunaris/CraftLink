@@ -481,14 +481,18 @@ class MCLinkApp(ClientController):
         return widgets
 
 
-def run():
+def run(native=False, open_browser=True, port=0, external_browser=False):
     ok,why=acquire_single_instance()
     if not ok:
         root=ctk.CTk(); root.withdraw()
         messagebox.showwarning('CraftLink',why,parent=root)
         root.destroy(); return 2
+    if not native:
+        from ..webui.app import run_web
+        return run_web(open_browser=open_browser, port=port,
+                       external_browser=external_browser)
     root=ctk.CTk(); app=MCLinkApp(root)
     root.mainloop()
     thread=getattr(app,'_exit_thread',None)
-    if thread:thread.join(timeout=4)
+    if thread:thread.join(timeout=15)
     return 0

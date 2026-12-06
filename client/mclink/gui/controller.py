@@ -21,7 +21,8 @@ class ClientController:
         #:   True  -> 只是重建界面（切语言/主题）：一切以内存里的 _committed 为准
         self._config_loaded_from_disk = False
 
-        self.log_queue = queue.Queue()
+        # Bound the UI queue so a logging burst cannot grow memory without limit.
+        self.log_queue = queue.Queue(maxsize=2000)
         self.running = False
         self.last_snapshot = {}
         self._last_ui_refresh = 0.0
@@ -119,6 +120,11 @@ class ClientController:
         #: 「我点了开始连接」的上报状态（`STARTED 1/0`，PROTOCOL §8.6）：
         #: 同一个会话里同一个状态只发一次（None = 还没发过）。
         self._started_reported = None
+        # Coalesce STARTED updates through one worker; older unbounded threads
+        # could finish out of order and overwrite a newer start/stop state.
+        self._started_report_lock = threading.Lock()
+        self._started_report_pending = None
+        self._started_report_worker = None
 
         #: ★ v3.9.16：被推迟的 host-gone（模式重建窗口里收到的那一条）。
         #:
@@ -304,6 +310,9 @@ class ClientController:
         format. See `client/mclink/log.py` for the whole argument.
         """
         try:
+            # A previous closed instance leaves a disabled logger behind so late
+            # writes cannot reopen files. Reinitialize only at explicit startup.
+            logmod.reset()
             logmod.event(
                 "client.log.start",
                 file=logmod.log_path(),
@@ -2883,9 +2892,9 @@ class ClientController:
     def _on_delete_room_result(self, result):
         ok, message = result
 
-        self.delete_room_button.configure(
-            state="normal" if self.running else "disabled"
-        )
+        # Delegate permission to the single room-refresh rule instead of using
+        # self.running, which could enable deletion for a non-owner player.
+        self._refresh_room_ui()
 
         if ok:
             self.log(message, kind="ok")
@@ -2896,10 +2905,16 @@ class ClientController:
 
 
     def _port_or_default(self):
+        raw = str(self.port_var.get() or "").strip()
+        if not raw:
+            return int(cfgmod.DEFAULT_SERVER_PORT)
         try:
-            return int(self.port_var.get())
+            port = int(raw)
         except (TypeError, ValueError):
-            return 19100
+            raise ValueError("中转服务器端口必须是数字") from None
+        if not 1 <= port <= 65535:
+            raise ValueError("中转服务器端口必须在 1-65535 之间")
+        return port
 
 
     def _on_mode_change(self):
@@ -3556,15 +3571,43 @@ class ClientController:
         if engine is None or not hasattr(engine, "room_set_started"):
             return False
 
-        def worker():
-            with contextlib.suppress(Exception):
-                engine.room_set_started(connecting)
+        room = engine.room_current() if hasattr(engine, "room_current") else None
+        room_key = id(room) if room is not None else None
 
-        import threading
+        with self._started_report_lock:
+            # Latest value wins. A worker already in flight will pick this up
+            # immediately after its current send instead of starting a peer.
+            self._started_report_pending = (connecting, room_key)
 
-        threading.Thread(
-            target=worker, name="started-report", daemon=True
-        ).start()
+            if self._started_report_worker is not None:
+                return True
+
+            def worker():
+                while True:
+                    with self._started_report_lock:
+                        pending = self._started_report_pending
+                        self._started_report_pending = None
+
+                        if pending is None:
+                            self._started_report_worker = None
+                            return
+
+                    value, expected_room = pending
+                    current = engine.room_current() if hasattr(engine, "room_current") else None
+                    current_key = id(current) if current is not None else None
+
+                    # Never deliver a previous room's intent to a newly joined
+                    # room. The new room schedules its own latest state.
+                    if current_key != expected_room:
+                        continue
+
+                    with contextlib.suppress(Exception):
+                        engine.room_set_started(value)
+
+            self._started_report_worker = threading.Thread(
+                target=worker, name="started-report", daemon=True
+            )
+            self._started_report_worker.start()
 
         return True
 
@@ -6810,8 +6853,9 @@ class ClientController:
         # 停止）就完全点不了 —— 看起来像客户端没有删房功能。
         # 有账号 + （正在连接 或 在某个房间里）就够了；真正能不能删由中继
         # 判定（所有者或主机），被拒绝时会把服务器的原话显示出来。
-        can_delete = (self.auth is not None) and (
-            self.running or room_state is not None
+        can_delete = (
+            room_state is not None
+            and bool(getattr(room_state, "is_owner", False))
         )
 
         self.delete_room_button.configure(
@@ -6895,17 +6939,13 @@ class ClientController:
         # eventually via its watchdog, but "eventually" means the host slot
         # stays locked and nobody else can start playing. A polite LEAVE makes
         # it instant.
-        with contextlib.suppress(Exception):
-            if self.engine.room_current() is not None:
-                self.log("leaving the room ...", kind="dim")
-                self.engine.close_room(timeout=5)
+        # The actual LEAVE runs once in _finish_exit, never synchronously here.
 
         # ---- 上线状态：先关连接 ----
         #
         # 面板的「在线账号」按真实连接统计。这条连接一断，面板立刻显示离线；
         # 正常关窗走这条路，强杀进程则由对端读到 EOF 自动生效。
-        with contextlib.suppress(Exception):
-            self.engine.stop_presence(timeout=3)
+        # Presence is stopped by the same bounded background cleanup.
 
         # ---- say goodbye to the account session ----
         #
@@ -6914,16 +6954,7 @@ class ClientController:
         #   * the room: handled above and by the member watchdog.
         #   * the session token: NOT handled, so the panel counted the account
         #     as online for the token's full 12 hour life.
-        with contextlib.suppress(Exception):
-            if self.auth is not None:
-                self.log("notifying the server of logout ...", kind="dim")
-                self.engine.logout_session(
-                    self.host_var.get().strip(),
-                    self._port_or_default(),
-                    self.auth,
-                    self.client_id_var.get().strip(),
-                    timeout=5,
-                )
+        # Logout is also deferred to _finish_exit; do not duplicate it here.
 
         # ============================================================================
         #  ★ 用户 2026-10-03：退出**不许"未响应一下"**

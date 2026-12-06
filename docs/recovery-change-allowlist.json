@@ -69,6 +69,13 @@
     "_teardown_room_locally": "84a7641d92256fb1e120f2858294972cdcae2738dd1c8046c9a0a6b0b72f00eb",
     "_schedule_room_recovery": "c59c1b772c4befa0794c5a881f50c431f986adcc1bfadca221939132ef709d5c",
     "_reconnect_terminal": "5beacca80633320d0f61fbeb15664c3a8016167a9455d17613fa16c0a9276375",
-    "_handle_core_event": "b0bc5a04905fd3fd23041c52b7db8f4a8811e29641877932c607f422138142cd"
+    "_handle_core_event": "b0bc5a04905fd3fd23041c52b7db8f4a8811e29641877932c607f422138142cd",
+    "__init__": "ef6c6566bad1002f85148f08cd7746273d02f797874daa80d52d2c078788e35d",
+    "_on_delete_room_result": "4d28335f48bdbdbd7ce76cf2d6eed1e63271d62f734f17f42e779062f219273a",
+    "_port_or_default": "3274eefe6065f6216b0203f95aab425f582c17494fea0ca7da2cf3f2b4af4a93",
+    "_report_started": "7d206bf597bef2211bf4fc0c0bc316cbc604b0a7d8abbccce44d9cca3067bc2f",
+    "_refresh_status": "e515db472d9422fda69333d5f5c7c2daee79821dcc44a8a4e6bc9442b6545970",
+    "on_close": "1097300140f9b7257886156d6ef0709aa5f2ea84d9201673f64c920f7462220b",
+    "_setup_file_logging": "6ea60b04784f1bf86fa54865ccac914e0394b056536d50a2310e1c3c2bbe4b6f"
   }
 }

@@ -165,9 +165,11 @@ class AsyncTask:
         self.queue = queue.Queue(maxsize=1)
         self.thread = None
         self.running = False
+        self.cancelled = False
+        self._timer = None
 
     def start(self, *args, **kwargs):
-        if self.running:
+        if self.running or self.cancelled:
             return
 
         self.running = True
@@ -176,21 +178,37 @@ class AsyncTask:
         )
         self.thread.start()
 
-        self.widget.after(POLL_MS, self._poll)
+        self._timer = self.widget.after(POLL_MS, self._poll)
+
+    def cancel(self):
+        """Ignore late worker results and stop the widget polling chain."""
+        self.cancelled = True
+        self.running = False
+        if self._timer is not None:
+            with contextlib.suppress(Exception):
+                self.widget.after_cancel(self._timer)
+            self._timer = None
+        with contextlib.suppress(queue.Full):
+            self.queue.put(("cancelled", None))
 
     def _run(self, *args, **kwargs):
         try:
             result = self.func(*args, **kwargs)
-            self.queue.put(("ok", result))
+            if not self.cancelled:
+                self.queue.put(("ok", result))
         except Exception as e:  # noqa: BLE001 - reported to the UI
-            self.queue.put(("error", e))
+            if not self.cancelled:
+                self.queue.put(("error", e))
 
     def _poll(self):
+        if self.cancelled:
+            return
+        self._timer = None
         try:
             kind, payload = self.queue.get_nowait()
         except queue.Empty:
             if self.running:
-                self.widget.after(POLL_MS, self._poll)
+                self._timer = self.widget.after(POLL_MS, self._poll)
             return
 
         self.running = False
@@ -205,7 +223,7 @@ class AsyncTask:
                 else:
                     messagebox.showerror("操作失败", str(payload))
         finally:
-            if self.on_finally:
+            if self.on_finally and not self.cancelled:
                 with contextlib.suppress(Exception):
                     self.on_finally()
 
@@ -230,6 +248,8 @@ class LoginDialog(Dialog):
         self.client_id = client_id
         self.result = None
         self.allow_cancel = allow_cancel
+        self._task = None
+        self._busy = False
 
         self.title(tr("CraftLink 登录"))
         self.configure(bg=BG)
@@ -541,6 +561,8 @@ class LoginDialog(Dialog):
                 eye.set_revealed(bool(self.show_password_var.get()))
 
     def _on_close(self):
+        if self._task is not None:
+            self._task.cancel()
         if not self.allow_cancel:
             if not messagebox.askokcancel(
                 "退出", "还没有登录，确定要退出 CraftLink 吗？"
@@ -555,6 +577,7 @@ class LoginDialog(Dialog):
     # --------------------------------------------------------
 
     def _set_busy(self, busy):
+        self._busy = bool(busy)
         state = "disabled" if busy else "normal"
         self.login_button.configure(
             state=state, bg=CARD_ALT if busy else ACCENT
@@ -577,6 +600,8 @@ class LoginDialog(Dialog):
             label.configure(text=text, fg=colour)
 
     def on_login(self):
+        if self._busy:
+            return
         host = self.host_var.get().strip()
         username = self.username_var.get().strip()
         password = self.password_var.get()
@@ -602,13 +627,14 @@ class LoginDialog(Dialog):
         self._set_busy(True)
         self._status(f"正在登录 {host}:{port} ...", WARN)
 
-        AsyncTask(
+        self._task = AsyncTask(
             self,
             self.engine.login,
             on_success=self._on_success,
             on_error=self._on_error,
             on_finally=lambda: self._set_busy(False),
-        ).start(host, port, username, password, self.client_id)
+        )
+        self._task.start(host, port, username, password, self.client_id)
 
     def _on_success(self, session):
         self.result = session
@@ -1142,7 +1168,11 @@ class RenameDialog(Dialog):
 
     #: Monthly self-service allowance, shared with password changes. The relay
     #: is the enforcer; these numbers are only for the label.
+    SELF_WINDOW_DAYS = 30
     SELF_LIMIT = 3
+    # Backward-compatible names used by the confirmation copy.
+    RENAME_WINDOW_DAYS = SELF_WINDOW_DAYS
+    RENAME_LIMIT = SELF_LIMIT
 
     def __init__(self, master, engine, host, port, session, client_id=""):
         super().__init__(master)
