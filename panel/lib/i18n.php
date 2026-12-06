@@ -212,7 +212,30 @@ function panel_pref_url(string $key, string $value, string $fallback_action = 'd
         $action = (string) $fallback_action;
     }
 
-    return 'index.php?action=' . h($action) . '&amp;' . h($key) . '=' . h($value);
+    // Keep the safe, view-specific query parameters (the audit-log filters,
+    // for instance) so switching language or theme does not silently reset
+    // what the user was looking at. Only a short whitelist is carried over;
+    // anything else is dropped.
+    $keep = ['category', 'outcome'];
+    $extra = '';
+
+    foreach ($keep as $name) {
+        $raw = $_GET[$name] ?? null;
+
+        if (!is_string($raw) || $raw === '') {
+            continue;
+        }
+
+        if (preg_match('/^[a-z_]+$/', $raw) !== 1) {
+            continue;
+        }
+
+        $extra .= '&amp;' . h($name) . '=' . h($raw);
+    }
+
+    return 'index.php?action=' . h($action)
+        . $extra
+        . '&amp;' . h($key) . '=' . h($value);
 }
 
 // ============================================================
@@ -830,6 +853,62 @@ function panel_english_table(): array
         '关闭房间超时' => 'Closing the room timed out',
         // 2026-09-29：重连判定探测（SESSION，PROTOCOL §8.10）的中继日志行。
         '重连判定探测' => 'Reconnect decision probe',
+
+        // ---- 2026-12：新版 Web 控制台外壳 ----
+        '跳到主要内容' => 'Skip to main content',
+        '主导航' => 'Main navigation',
+        '打开导航' => 'Open navigation',
+        '关闭导航' => 'Close navigation',
+        '运行概览' => 'Service overview',
+        '中继' => 'Relay',
+        '数据库' => 'Database',
+        '语言' => 'Language',
+        '主题' => 'Theme',
+        '显示密码' => 'Show password',
+        '隐藏密码' => 'Hide password',
+        '不能禁用当前登录的账号。' => 'The account that is currently signed in cannot be disabled.',
+
+        // ---- 2026-12：仪表盘新增文案 ----
+        '实时掌握中继、联机房间和玩家会话。' => 'Live view of the relay, connected rooms and player sessions.',
+        '调整登录要求、房间容量和开发调试开关。' => 'Tune sign-in requirements, room capacity and developer switches.',
+        '这里只列出中继当前真正在线的房间。' => 'Only rooms that are really online right now are listed here.',
+        '已连接（按成员状态）' => 'Connected (by member state)',
+        '已自动到期：' => 'Already expired:',
+        '自动到期：' => 'Expires automatically:',
+        '约 %d 分钟后自动关闭，不需要手动关（改这个开关会重新计时）。' => 'Turns itself off in about %d minutes; no manual action needed (changing the switch restarts the timer).',
+        '开关已失效，版本门恢复强制校验。这里的显示还写着「开启」是因为数据库里的值没被改写 —— 重新关一次即可。' => 'The switch is no longer effective and the version gate is enforced again. It still reads "on" because the stored value was not rewritten -- turn it off once to clear it.',
+
+        // ---- 2026-12：房间页路径与状态 ----
+        '管理在线房间、成员连接和历史会话。' => 'Manage live rooms, member connections and session history.',
+        '当前没有在线房间。' => 'No rooms are online.',
+        '房主启动客户端并点「开始连接」后会出现在这里。' => 'Rooms appear here once the host starts the client and clicks "Start connecting".',
+        '状态未知／已过期' => 'State unknown / expired',
+        'P2P 直连' => 'P2P direct',
+        '部分直连' => 'Partly direct',
+        '切换中' => 'Switching',
+        '路径恢复中' => 'Recovering the path',
+        '无游戏连接' => 'No game connection',
+        '中继备用就绪' => 'Relay fallback ready',
+        '中继备用未就绪' => 'Relay fallback not ready',
+        '先由中继承载' => 'Carried by the relay first',
+        '直连验证通过' => 'Direct connection verified',
+        '直连不可用，已回退' => 'Direct connection unavailable, fell back',
+        '对端请求回退' => 'The peer asked for a fallback',
+        '中继恢复中' => 'Relay recovering',
+        '路径状态已更新' => 'Path state updated',
+        '直连端点：' => 'Direct endpoint: ',
+        'RTT：' => 'RTT: ',
+        '模式' => 'Mode',
+        '公网 IP（服务端观察）' => 'Public IP (observed by the server)',
+        '实际路径／备用／最近原因' => 'Actual path / fallback / latest reason',
+        '连接状态' => 'Connection state',
+        '已连接' => 'Connected',
+        '配对中' => 'Pairing',
+        '等待中' => 'Waiting',
+        '未连接' => 'Not connected',
+        '（已点开始连接）' => '(Start connecting was clicked)',
+        '中继上行' => 'Relay upstream',
+        '中继下行' => 'Relay downstream',
     ];
 
     return $table;

@@ -62,37 +62,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     /**
      * Refuse an action aimed at an account the signed-in role may not touch.
-     *
-     * The ONE exception is yourself. The root account cannot be edited by
-     * anybody else -- not another admin, not root acting on root -- but its
-     * owner must be able to change their own username and password from the
-     * panel. Otherwise a typo in the root password would mean digging out SSH
-     * for something as ordinary as a password change.
-     *
-     * SSH recovery stays as the LAST RESORT for the case it exists for:
-     * having forgotten the password and therefore being unable to log in.
-     *
-     * The buttons are already hidden for the refused cases, but the panel is
-     * a web app: hiding a button is a convenience, not a security control.
-     * This is the control, and it covers every write action in one place so a
-     * new action added later cannot forget to check.
+     * There is NO blanket self exception: root stays protected even from a
+     * hand-crafted request. Self password changes use self_password instead;
+     * self_rename remains the separate self-service rename path.
      */
     $guard_target = static function (string $username): void {
         if ($username === '') {
             return;
         }
 
-        $me = current_user()['username'] ?? '';
-
-        if ($username === $me) {
-            return;  // Editing yourself is always allowed.
-        }
-
-        $statement = db()->prepare(
-            'SELECT role, is_admin FROM users WHERE username = ? LIMIT 1'
-        );
-        $statement->execute([$username]);
-        $row = $statement->fetch();
+        // Shares login's SQLSTATE 42S22 fallback for pre-role databases.
+        $row = fetch_login_user($username);
 
         if ($row === false) {
             return;  // Nothing to protect; the action itself will report it.
@@ -187,16 +167,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $username = trim((string) ($post['username'] ?? ''));
             $password = (string) ($post['password'] ?? '');
 
-            // Everything below touches the database, and a database problem
-            // used to surface as a bare nginx 500 with NOTHING anywhere
-            // explaining it -- which is unfixable from the outside.
-            //
-            // Reporting the real exception on the login page is deliberate.
-            // The login page is reached before any authentication, so there is
-            // no session to protect; what it must never do is leak a PASSWORD
-            // or a hash. A driver error mentions table and column names only,
-            // so it is safe, and it turns an unexplained 500 into a two minute
-            // fix. h() escapes it on the way out.
+            // Login is public: keep driver/SQL details in the server log and
+            // never return host, database, table or column names to the client.
             try {
                 // Tolerant lookup: degrades gracefully when the database has
                 // not been migrated to the three-tier roles yet.
@@ -227,10 +199,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $labels = role_labels();
             } catch (Throwable $e) {
+                error_log('CraftLink panel login failed: ' . $e->getMessage());
                 flash(
-                    sprintf(t('登录处理失败（数据库错误）：%s'), $e->getMessage())
-                    . "\n\n"
-                    . deployment_hint(t('如果提示 users.role 不存在，说明数据库还没有迁移。把中继更新到最新版并重建即可（bash /opt/mc-link/rebuild.sh）。')),
+                    sprintf(t('登录处理失败（数据库错误）：%s'), t('未知错误')),
                     'error'
                 );
                 redirect('index.php?action=login');
@@ -303,8 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
             }
 
-            $_SESSION = [];
-            session_destroy();
+            destroy_session();
             redirect('index.php?action=login');
 
         // ---- create a normal account ----
@@ -386,6 +356,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require_operator();
 
             $username = (string) ($post['username'] ?? '');
+
+            // This administrative endpoint must not bypass the current-password
+            // verification performed by self_password.
+            if ($username === (string) ((current_user() ?? [])['username'] ?? '')) {
+                flash(t('去「我的账号」修改'), 'error');
+                redirect('index.php?action=account');
+            }
+
             $guard_target($username);
             $password = (string) ($post['password'] ?? '');
 
@@ -599,6 +577,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require_operator();
 
             $username = (string) ($post['username'] ?? '');
+
+            // Never let an administrator lock out the account that is currently
+            // signed in. Self-service rename/password changes have their own
+            // actions; disabling yourself is never a useful management action.
+            if ($username === (string) ((current_user() ?? [])['username'] ?? '')) {
+                flash(t('不能禁用当前登录的账号。'), 'error');
+                redirect('index.php?action=users');
+            }
+
             $guard_target($username);
             $disabled = !empty($post['disabled']);
 
@@ -656,7 +643,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $result['ok'] ? 'success' : 'error'
             );
 
-            // 管理员改名不踢下线，立刻生效；如果改的是自己，刷新一下顶栏即可。
+            // 管理员改名不踢下线。若目标是自己，也必须同步面板 Session，
+            // 否则下一次 DB 复核会把旧用户名当成已删除账号并强制登出。
+            if ($result['ok']
+                && $username === (string) ((current_user() ?? [])['username'] ?? '')) {
+                $_SESSION['user']['username'] = $newName;
+            }
+
             redirect('index.php?action=users');
 
         // ---- change MY OWN username ----
@@ -938,13 +931,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 30
             );
 
-            // A room can be a "ghost": a database row with no room in the
-            // relay's memory (left over from a restart, or from a room that
-            // went away without its row). Revoke cannot touch those -- it
-            // answers 房间不存在 -- and a ghost is exactly the room an admin is
-            // trying to get rid of. So the row gets cleaned up as the fallback,
-            // the same way room_delete does it.
-            if (!$result['ok']) {
+            // Only an explicit 404 means "not live; try the stale DB row".
+            // Timeouts, authorization failures and 5xx are inconclusive: never
+            // hide them behind a successful DELETE fallback.
+            if (!$result['ok'] && (int) ($result['status'] ?? 0) === 404) {
                 $fallback = relay_api(
                     'DELETE', '/rooms/' . rawurlencode($room), null, 10
                 );
@@ -998,8 +988,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $reason = t('管理员在面板关闭了房间');
             }
 
-            // 和 room_revoke 一样：先无条件吊销（房间标识放 body 里），
-            // 吊销不成就退回数据库残留行的清理。
+            // 和 room_revoke 一样：先无条件吊销（房间标识放 body 里）。
+            // 只有明确 404 才能改走残留行清理；超时/5xx 保留原始失败。
             $result = relay_api(
                 'POST',
                 '/rooms/revoke',
@@ -1007,9 +997,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 30
             );
 
-            if (!$result['ok']) {
-                // Not live (or the revoke could not run). Fall through to the
-                // database-row cleanup, which reports precisely what it found.
+            if (!$result['ok'] && (int) ($result['status'] ?? 0) === 404) {
                 $result = relay_api(
                     'DELETE', '/rooms/' . rawurlencode($room), null, 10
                 );
@@ -1154,11 +1142,24 @@ switch ($action) {
         // `role` MUST be selected. Without it normalize_role() falls back to
         // is_admin and every administrator renders as a green 管理员 -- the
         // root account included, which made the role colours look broken.
-        $statement = db()->query(
-            'SELECT id, username, is_admin, is_disabled, role, created_at,
-                    last_login_at, last_login_ip, login_count
-               FROM users ORDER BY id DESC LIMIT 200'
-        );
+        try {
+            $statement = db()->query(
+                'SELECT id, username, is_admin, is_disabled, role, created_at,
+                        last_login_at, last_login_ip, login_count
+                   FROM users ORDER BY id DESC LIMIT 200'
+            );
+        } catch (PDOException $e) {
+            if ((string) $e->getCode() !== '42S22') {
+                throw $e;
+            }
+
+            // Pre-migration schema: normalize_role() falls back to is_admin.
+            $statement = db()->query(
+                'SELECT id, username, is_admin, is_disabled, created_at,
+                        last_login_at, last_login_ip, login_count
+                   FROM users ORDER BY id DESC LIMIT 200'
+            );
+        }
         $users = $statement->fetchAll();
 
         $stats = relay_api('GET', '/stats');

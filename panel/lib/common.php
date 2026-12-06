@@ -520,11 +520,79 @@ function start_session(): void
     session_start();
 }
 
+/** Destroy the server-side session and expire the matching browser cookie. */
+function destroy_session(): void
+{
+    start_session();
+    $_SESSION = [];
+
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+
+        setcookie(session_name(), '', [
+            'expires'  => time() - 42000,
+            'path'     => (string) ($params['path'] ?? ''),
+            'domain'   => (string) ($params['domain'] ?? ''),
+            'secure'   => (bool) ($params['secure'] ?? false),
+            'httponly' => (bool) ($params['httponly'] ?? true),
+            'samesite' => (string) ($params['samesite'] ?? 'Lax'),
+        ]);
+    }
+
+    session_destroy();
+}
+
 function current_user(): ?array
 {
     start_session();
 
-    return $_SESSION['user'] ?? null;
+    // One authoritative lookup per request. If login/rename changes the session
+    // in this request, the strict comparison forces one fresh lookup as well.
+    static $checked = false;
+    static $cached = null;
+    static $cachedSessionUser = null;
+
+    $sessionUser = $_SESSION['user'] ?? null;
+
+    if ($checked && $cachedSessionUser === $sessionUser) {
+        return $cached;
+    }
+
+    $checked = true;
+    $cachedSessionUser = $sessionUser;
+    $cached = null;
+
+    if (!is_array($sessionUser) || ($sessionUser['username'] ?? '') === '') {
+        return null;
+    }
+
+    try {
+        $user = fetch_login_user((string) $sessionUser['username']);
+    } catch (Throwable $e) {
+        // Never fall back to the stale session role when authorization cannot
+        // be checked. Keep the session so a transient DB outage is not a logout.
+        error_log('CraftLink panel session authorization failed: ' . $e->getMessage());
+        return null;
+    }
+
+    if ($user === false || (int) ($user['is_disabled'] ?? 0) === 1) {
+        destroy_session();
+        $cachedSessionUser = null;
+        return null;
+    }
+
+    $role = normalize_role($user['role'] ?? null, $user['is_admin'] ?? 0);
+    $cached = [
+        'username' => $user['username'],
+        'is_admin' => is_role_staff($role) ? 1 : 0,
+        'role'     => $role,
+    ];
+
+    // Promotions and demotions take effect on the very next request.
+    $_SESSION['user'] = $cached;
+    $cachedSessionUser = $cached;
+
+    return $cached;
 }
 
 // ============================================================
@@ -852,9 +920,23 @@ function asset_url(string $relative): string
     // 永远落在浏览器地址栏那个目录下。
     $relative = ltrim($relative, '/');
 
-    $path = __DIR__ . '/../web/' . $relative;
+    // Repository layout is panel/web; the container layout is /var/www/panel.
+    // A missing file must not produce a different cache key on every request.
+    $candidates = [
+        __DIR__ . '/../web/' . $relative,
+        __DIR__ . '/../panel/' . $relative,
+    ];
+    $version = 0;
 
-    $version = @filemtime($path) ?: time();
+    foreach ($candidates as $path) {
+        if (!is_file($path)) {
+            continue;
+        }
+
+        $mtime = @filemtime($path);
+        $version = $mtime !== false ? $mtime : 0;
+        break;
+    }
 
     return h($relative) . '?v=' . $version;
 }
@@ -1026,19 +1108,17 @@ function fetch_login_user(string $username)
     $withoutRole = 'SELECT username, password_hash, is_admin, is_disabled
                       FROM users WHERE username = ? LIMIT 1';
 
-    $statement = db()->prepare($withRole);
-    $statement->execute([$username]);
-    $row = $statement->fetch();
+    try {
+        $statement = db()->prepare($withRole);
+        $statement->execute([$username]);
 
-    if ($row !== false) {
-        return $row;
-    }
-
-    // false means "no such account" OR "the query itself failed"; only the
-    // second case is worth retrying, and the cheapest way to tell them apart
-    // is to look at whether the column exists at all.
-    if (db_has_column('users', 'role')) {
-        return false;
+        return $statement->fetch();
+    } catch (PDOException $e) {
+        // ERRMODE_EXCEPTION means a missing column never reaches fetch(). Only
+        // SQLSTATE 42S22 is compatible fallback; all other DB errors propagate.
+        if ((string) $e->getCode() !== '42S22') {
+            throw $e;
+        }
     }
 
     $statement = db()->prepare($withoutRole);
@@ -1115,6 +1195,57 @@ function login_user(array $user, string $password): bool
     }
 
     return verify_password($password, (string) $user['password_hash']);
+}
+
+/**
+ * Aggregate the live room snapshot for both the first dashboard render and
+ * live.php. Keeping one implementation prevents the initial page from showing
+ * a placeholder zero until the first poll arrives.
+ *
+ * @return array{rooms:int,members:int,players:int,connected_members:int,
+ *               starting_members:int,stale_rooms:int}
+ */
+function panel_room_metrics(array $roomList): array
+{
+    $metrics = [
+        'rooms' => 0,
+        'members' => 0,
+        'players' => 0,
+        'connected_members' => 0,
+        'starting_members' => 0,
+        'stale_rooms' => 0,
+    ];
+
+    foreach ($roomList as $room) {
+        if (!is_array($room)) {
+            continue;
+        }
+
+        if (($room['live'] ?? true) === false) {
+            $metrics['stale_rooms']++;
+            continue;
+        }
+
+        $metrics['rooms']++;
+        $metrics['players'] += (int) ($room['players'] ?? 0);
+        $metrics['members'] += (int) ($room['members'] ?? 0);
+
+        foreach (($room['member_list'] ?? []) as $member) {
+            if (!is_array($member)) {
+                continue;
+            }
+
+            if (($member['conn'] ?? '') === 'connected') {
+                $metrics['connected_members']++;
+            } elseif (($member['conn'] ?? '') === 'idle'
+                && !empty($member['connecting'])
+            ) {
+                $metrics['starting_members']++;
+            }
+        }
+    }
+
+    return $metrics;
 }
 
 function csrf_token(): string
@@ -1310,16 +1441,24 @@ function audit_event(string $action, array $fields = []): void
              VALUES (?, ?, ?, ?, ?, ?)'
         );
 
+        // Truncate by characters when mbstring is available. Byte-truncating a
+        // multibyte actor/detail can create invalid UTF-8 and lose the audit row.
+        $clip = static fn(string $value, int $length): string => function_exists('mb_substr')
+            ? mb_substr($value, 0, $length, 'UTF-8')
+            : substr($value, 0, $length);
+
         $statement->execute([
-            substr((string) $actor, 0, 32),
-            substr($action, 0, 32),
-            substr((string) ($fields['room_id'] ?? ''), 0, 64),
-            substr((string) ($fields['session_id'] ?? ''), 0, 32),
-            substr((string) ($fields['detail'] ?? ''), 0, 255),
-            substr((string) ($fields['source_ip'] ?? panel_client_ip()), 0, 64),
+            $clip((string) $actor, 32),
+            $clip($action, 32),
+            $clip((string) ($fields['room_id'] ?? ''), 64),
+            $clip((string) ($fields['session_id'] ?? ''), 32),
+            $clip((string) ($fields['detail'] ?? ''), 255),
+            $clip((string) ($fields['source_ip'] ?? panel_client_ip()), 64),
         ]);
     } catch (Throwable $e) {
-        // 记账失败不影响任何操作，也不写进页面（用户看不到数据库错误才有意义）。
+        // Auditing must not break the operation, but a lost security event must
+        // still be visible to the operator in the server log.
+        error_log('CraftLink panel audit write failed: ' . $e->getMessage());
     }
 }
 

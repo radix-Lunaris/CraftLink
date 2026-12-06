@@ -38,51 +38,26 @@ if (current_user() === null) {
     exit;
 }
 
+// This endpoint only reads the session during authentication. Release its lock
+// before relay I/O so polls cannot block other requests using the same session.
+session_write_close();
+
 $stats = relay_api('GET', '/stats');
 $rooms = relay_api('GET', '/rooms');
 
 $service = is_array($stats['data'] ?? null) ? $stats['data'] : [];
 $roomList = is_array($rooms['data'] ?? null) ? $rooms['data'] : [];
 
-$liveRooms = 0;
-$livePlayers = 0;
-$liveMembers = 0;
-$staleRooms = 0;
-// v3.9.16：服务端早就下发每个成员的 `conn=`，这里把它汇总成一个数字。
-// 「在世界里的人数」以前只能靠房间自己报的 `players`，而那个数字在
-// 房主一个人玩、或者会话正在配对时会偏低 —— 现在按成员连接状态现算，
-// 和房间里每一行的「连接状态」列是同一个来源。
-$liveConnected = 0;
-$liveStarting = 0;
-
-foreach ($roomList as $room) {
-    if (($room['live'] ?? true) === false) {
-        $staleRooms++;
-        continue;
-    }
-
-    $liveRooms++;
-    $livePlayers += (int) ($room['players'] ?? 0);
-    // 「房间内在线」：人在房间里但还没进世界也算。两个数字分开显示，
-    // 否则"人明明在房间里，面板却是 0"。
-    $liveMembers += (int) ($room['members'] ?? 0);
-
-    foreach (($room['member_list'] ?? []) as $member) {
-        if (!is_array($member)) {
-            continue;
-        }
-
-        if (($member['conn'] ?? '') === 'connected') {
-            $liveConnected++;
-        } elseif (($member['conn'] ?? '') === 'idle'
-            && !empty($member['connecting'])
-        ) {
-            // 点了「开始连接」但还没连上：老客户端不上报 STARTED，
-            // 那时这个数字就是 0，而不是编一个出来。
-            $liveStarting++;
-        }
-    }
-}
+// Shared with the dashboard's first render: unavailable data never becomes a
+// placeholder zero, and the connected/starting counts mean the same thing in
+// both responses.
+$live = panel_room_metrics($roomList);
+$liveRooms = $live['rooms'];
+$livePlayers = $live['players'];
+$liveMembers = $live['members'];
+$staleRooms = $live['stale_rooms'];
+$liveConnected = $live['connected_members'];
+$liveStarting = $live['starting_members'];
 
 // Panel-side database check, same as the dashboard, so the two never disagree.
 $panelDbOk = true;
@@ -91,6 +66,33 @@ try {
     db()->query('SELECT 1');
 } catch (Throwable $e) {
     $panelDbOk = false;
+}
+
+if (!$stats['ok'] || !$rooms['ok']) {
+    // HTTP failure lets the poller keep the last good values. Do not emit any
+    // numeric counters here: unavailable data is not zero rooms or zero users.
+    http_response_code(502);
+
+    echo json_encode([
+        'ok'    => false,
+        'error' => 'relay_unavailable',
+        'time'  => date('H:i:s'),
+        'stats' => [
+            'relay_ok'    => false,
+            'panel_db_ok' => $panelDbOk,
+        ],
+        'errors' => [
+            'stats' => $stats['ok'] ? null : [
+                'status'  => (int) ($stats['status'] ?? 0),
+                'message' => (string) ($stats['error'] ?? ''),
+            ],
+            'rooms' => $rooms['ok'] ? null : [
+                'status'  => (int) ($rooms['status'] ?? 0),
+                'message' => (string) ($rooms['error'] ?? ''),
+            ],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 echo json_encode([

@@ -34,6 +34,7 @@ __pycache__/
 .venv/
 venv/
 .ui-build-deps/
+.ui-preview/
 logs/
 status/
 backups/

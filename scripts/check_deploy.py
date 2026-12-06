@@ -332,7 +332,7 @@ def check_build_txt():
 
     result = subprocess.run(
         [sys.executable, script, "--check"],
-        capture_output=True, text=True, cwd=ROOT,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT,
     )
 
     if result.returncode != 0:
@@ -424,7 +424,8 @@ def check_e2e():
     try:
         result = subprocess.run(
             [sys.executable, script],
-            capture_output=True, text=True, cwd=ROOT, env=env, timeout=120,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=ROOT, env=env, timeout=120,
         )
     except subprocess.TimeoutExpired:
         return ["端到端复现超时（120s）—— 本机端口/环境可能不允许起中继"]

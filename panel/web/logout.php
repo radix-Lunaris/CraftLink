@@ -11,23 +11,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/common.php';
 
-start_session();
-
-$_SESSION = [];
-
-if (ini_get('session.use_cookies')) {
-    $params = session_get_cookie_params();
-    setcookie(
-        session_name(),
-        '',
-        time() - 42000,
-        $params['path'],
-        $params['domain'],
-        (bool) $params['secure'],
-        (bool) $params['httponly']
-    );
-}
-
-session_destroy();
+// Keep the legacy GET shortcut, but clear both sides of the session with the
+// same cookie attributes (Path/SameSite/Secure/HttpOnly) as the POST logout.
+destroy_session();
 
 redirect('index.php?action=login');

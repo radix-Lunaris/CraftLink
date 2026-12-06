@@ -1,4 +1,6 @@
-<footer class="footer">
+        </main>
+
+        <footer class="footer">
     <span><?= h(t('CraftLink 管理面板')) ?> v2.0.0</span>
 
     <?php
@@ -96,6 +98,13 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
     var timer = null;
     var backoff = 0;
     var failures = 0;
+    var inFlight = false;
+    var stopped = false;
+
+    // Only pages that actually show live values pay for the polling.
+    var liveNodes = document.querySelectorAll('[data-live]');
+
+    if (!liveNodes.length) { return; }
 
     /**
      * Skip a tick while the user is doing something.
@@ -121,25 +130,52 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
     function patch(data) {
         var stats = data.stats || {};
 
-        var nodes = document.querySelectorAll('[data-live]');
-
-        for (var i = 0; i < nodes.length; i++) {
-            var key = nodes[i].getAttribute('data-live');
+        for (var i = 0; i < liveNodes.length; i++) {
+            var key = liveNodes[i].getAttribute('data-live');
 
             if (!(key in stats)) { continue; }
 
             var value = stats[key];
 
+            // A failed upstream must never look like "zero rooms" or "zero
+            // players": unknown stays unknown, and the last good value stays
+            // on screen instead of being overwritten with a fake zero.
+            if (value === null || value === undefined) { continue; }
+
             if (typeof value === 'boolean') {
-                nodes[i].textContent = value ? STRINGS.ok : STRINGS.bad;
-                nodes[i].className = 'pill ' + (value ? 'ok' : 'bad');
+                liveNodes[i].textContent = value ? STRINGS.ok : STRINGS.bad;
+                liveNodes[i].className = 'pill ' + (value ? 'ok' : 'bad');
             } else {
-                nodes[i].textContent = value;
+                liveNodes[i].textContent = value;
             }
         }
     }
 
+    function schedule(delay) {
+        if (stopped) { return; }
+
+        if (timer) { clearTimeout(timer); }
+
+        timer = setTimeout(function () {
+            timer = null;
+
+            if (stopped || document.hidden) { return; }
+
+            if (userIsBusy()) {
+                // Try again shortly; do not pile requests onto a form.
+                schedule(INTERVAL);
+                return;
+            }
+
+            poll();
+        }, delay);
+    }
+
     function poll() {
+        if (inFlight || stopped || document.hidden) { return; }
+
+        inFlight = true;
+
         fetch('live.php', {
             credentials: 'same-origin',
             headers: { 'Accept': 'application/json' },
@@ -150,6 +186,10 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
                 return response.json();
             })
             .then(function (data) {
+                if (!data || data.ok !== true) {
+                    throw new Error('relay unavailable');
+                }
+
                 backoff = 0;
                 failures = 0;
                 patch(data);
@@ -161,41 +201,35 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
                 // a page nobody is looking at. The next manual reload restarts
                 // it.
                 if (failures >= 5) {
-                    if (timer) { clearInterval(timer); timer = null; }
+                    stopped = true;
                     return;
                 }
 
                 backoff = Math.min(backoff + 1, 4);
+            })
+            .then(function () {
+                inFlight = false;
+
+                if (stopped) { return; }
+
+                // Recursive setTimeout: the next request is only scheduled
+                // after the previous one finished, so slow relays can never
+                // stack overlapping requests. The delay grows while the relay
+                // is unhealthy and returns to normal after a success.
+                schedule(INTERVAL * Math.pow(2, backoff));
             });
     }
 
-    function start() {
-        if (timer) { clearInterval(timer); }
-
-        var delay = INTERVAL * Math.pow(2, backoff);
-
-        timer = setInterval(function () {
-            if (userIsBusy()) { return; }
-
-            if (backoff > 0) {
-                clearInterval(timer);
-                start();
-                return;
-            }
-
-            poll();
-        }, delay);
-    }
-
-    poll();
-    start();
+    schedule(0);
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
-            if (timer) { clearInterval(timer); timer = null; }
-        } else {
-            poll();
-            start();
+            if (timer) { clearTimeout(timer); timer = null; }
+            return;
+        }
+
+        if (!stopped) {
+            schedule(0);
         }
     });
 })();
@@ -254,6 +288,8 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
     function makeDialog() {
         var dialog = document.createElement('dialog');
         dialog.className = 'room-wait';
+        dialog.setAttribute('aria-labelledby', 'room-wait-title');
+        dialog.setAttribute('aria-describedby', 'room-wait-description');
 
         var head = document.createElement('div');
         head.className = 'room-wait-head';
@@ -263,6 +299,7 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
 
         var title = document.createElement('b');
         title.className = 'room-wait-title';
+        title.id = 'room-wait-title';
 
         head.appendChild(spinner);
         head.appendChild(title);
@@ -272,6 +309,8 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
 
         var text = document.createElement('div');
         text.className = 'room-wait-text';
+        text.id = 'room-wait-description';
+        text.setAttribute('aria-live', 'polite');
 
         var hint = document.createElement('div');
         hint.className = 'room-wait-hint';
@@ -514,5 +553,72 @@ var STRINGS = <?= json_encode($js_strings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG
 })();
 </script>
 
+<script>
+(function () {
+    'use strict';
+
+    var body = document.body;
+    var sidebar = document.getElementById('app-sidebar');
+    var opener = document.querySelector('[data-sidebar-open]');
+    var lastFocus = null;
+
+    function setNavigation(open) {
+        if (!sidebar || !opener) { return; }
+        body.classList.toggle('nav-open', open);
+        opener.setAttribute('aria-expanded', open ? 'true' : 'false');
+        sidebar.setAttribute('aria-hidden', open || window.innerWidth > 960 ? 'false' : 'true');
+        if (open) {
+            lastFocus = document.activeElement;
+            var firstLink = sidebar.querySelector('.nav-link');
+            if (firstLink) { firstLink.focus(); }
+        } else if (lastFocus && document.contains(lastFocus)) {
+            lastFocus.focus();
+            lastFocus = null;
+        }
+    }
+
+    if (opener) {
+        opener.addEventListener('click', function () { setNavigation(true); });
+    }
+    document.querySelectorAll('[data-sidebar-close]').forEach(function (button) {
+        button.addEventListener('click', function () { setNavigation(false); });
+    });
+    document.querySelectorAll('.nav-link').forEach(function (link) {
+        link.addEventListener('click', function () {
+            if (window.innerWidth <= 960) { setNavigation(false); }
+        });
+    });
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && body.classList.contains('nav-open')) {
+            setNavigation(false);
+        }
+    });
+    window.addEventListener('resize', function () {
+        if (window.innerWidth > 960 && body.classList.contains('nav-open')) {
+            setNavigation(false);
+        }
+        if (sidebar) {
+            sidebar.setAttribute('aria-hidden', window.innerWidth <= 960 && !body.classList.contains('nav-open') ? 'true' : 'false');
+        }
+    });
+    if (sidebar && window.innerWidth <= 960) { sidebar.setAttribute('aria-hidden', 'true'); }
+
+    // Progressive enhancement: identical values can be copied without changing
+    // the underlying data or requiring a third-party clipboard library.
+    document.querySelectorAll('[data-copy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var value = button.getAttribute('data-copy') || '';
+            if (!value || !navigator.clipboard) { return; }
+            navigator.clipboard.writeText(value).then(function () {
+                button.classList.add('copied');
+                window.setTimeout(function () { button.classList.remove('copied'); }, 1200);
+            });
+        });
+    });
+})();
+</script>
+
+    </div>
+</div>
 </body>
 </html>

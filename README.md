@@ -2,7 +2,7 @@
 
 通用 TCP 端口联机工具，包含桌面客户端、房间管理、中继和管理面板。Minecraft 是使用场景之一，隧道建立不依赖游戏运行。
 
-当前发行版 **v5.1.5** 已通过用户验收，修复连接清理、Host/Player 临时断线恢复及错误在线状态。Windows 客户端、部署包及校验文件见 [GitHub Releases](https://github.com/radix-Lunaris/CraftLink/releases)。自有地址继续使用 [私有配置](docs/V5.1.3-PRIVACY.md)。
+当前发行版 **v5.1.8** 已通过用户验收，修复连接清理、Host/Player 临时断线恢复及错误在线状态。Windows 客户端、部署包及校验文件见 [GitHub Releases](https://github.com/radix-Lunaris/CraftLink/releases)。自有地址继续使用 [私有配置](docs/V5.1.3-PRIVACY.md)。
 
 ## 开发
 
@@ -13,6 +13,8 @@ python -B client/main.py
 python -B tests/run_all.py
 python -B scripts/audit_ui.py
 ```
+
+Web 管理面板的设计系统、功能保留清单、问题修复与浏览器验收见 [Web 控制台重构说明](docs/WEB-UI-REFACTOR.md)。预览和面板专项测试不需要连接真实数据库或中继。
 
 原有用户配置目录和 client_id 不变。用户配置可增加 `update_url`（HTTPS），服务器地址和端口沿用已有字段。
 公开源码默认使用不可路由的 `.invalid` 示例地址。自用地址可通过外部 `client-profile.local.json` 或环境变量提供，读取顺序及打包边界见 [隐私配置说明](docs/V5.1.3-PRIVACY.md)。已有用户设置不重置，私有地址不会编译进公开 EXE。
