@@ -5,6 +5,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $resolved = (Resolve-Path $ExePath).Path
+# Use an isolated lock only for this validation process, so an actively used
+# desktop CraftLink instance is never closed or blocked by the test.
+$previousInstanceKey = $env:CRAFTLINK_INSTANCE_KEY
+$env:CRAFTLINK_INSTANCE_KEY = 'validation-' + [guid]::NewGuid().ToString('N')
 $started = Get-Date
 $launcher = Start-Process -FilePath $resolved -WorkingDirectory (Split-Path $resolved) -PassThru
 $windowProcess = $null
@@ -30,7 +34,7 @@ try {
     $closeSent = $windowProcess.CloseMainWindow()
     $windowProcess.WaitForExit(60000) | Out-Null
     if (-not $windowProcess.HasExited) {
-        throw "Native window did not close cleanly within 60 seconds"
+        throw "Native window did not close cleanly within 60 seconds (pid=$($windowProcess.Id), closeSent=$closeSent, hasExited=$($windowProcess.HasExited))"
     }
 
     $report = @{
@@ -51,4 +55,5 @@ try {
         ForEach-Object { $_.Kill() }
     if ($launcher -and -not $launcher.HasExited) { $launcher.Kill() }
     $launcher.Dispose()
+    $env:CRAFTLINK_INSTANCE_KEY = $previousInstanceKey
 }

@@ -187,6 +187,16 @@ class WebServiceTests(unittest.TestCase):
         external.assert_not_called()
         self.assertNotEqual(self.service.root.state(), "normal")
 
+    def test_room_column_model_and_status_classes_are_stable(self):
+        source = (ROOT / "client/mclink/webui/assets/app.js").read_text(encoding="utf-8")
+        self.assertIn("const keys = [...ROOM_KEYS];", source)
+        self.assertIn("'display', 'owner', 'host_text', 'members', 'players_text', 'state_text'", source)
+        self.assertIn("element('span', 'status-item-label'", source)
+        self.assertIn("element('strong', 'status-item-value'", source)
+        css = (ROOT / "client/mclink/webui/assets/style.css").read_text(encoding="utf-8")
+        self.assertIn("grid-template-columns:minmax(0,1fr)", css)
+        self.assertIn(".rooms-table td:nth-child(-n+3)", css)
+
     def test_shutdown_endpoint_closes_controller_and_server(self):
         status, response, _ = self.request("POST", "/api/shutdown", {})
         self.assertEqual(status, 200)

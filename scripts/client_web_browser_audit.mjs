@@ -83,10 +83,21 @@ for (const viewport of viewports) {
         drawerOpen: document.body.classList.contains('drawer-open'),
         statusItems: document.querySelectorAll('#status-grid > *').length,
         roomRows: document.querySelectorAll('#rooms-body tr').length,
+        roomHeaderCells: document.querySelectorAll('#rooms-head th').length,
+        roomBodyCells: document.querySelector('#rooms-body tr')?.cells.length || 0,
+        roomTableOverflow: document.querySelector('.rooms-table-scroll').scrollWidth > document.querySelector('.rooms-table-scroll').clientWidth + 1,
+        roomCommandHeight: document.querySelector('.rooms-command').getBoundingClientRect().height,
         connectionRows: document.querySelectorAll('#connections-body tr').length,
+        statusLabels: document.querySelectorAll('#status-grid .status-item-label').length,
+        statusLabelFont: getComputedStyle(document.querySelector('#status-grid .status-item-label') || document.body).fontSize,
         logLength: document.querySelector('#log-output').textContent.length,
         forms: document.querySelectorAll('form').length,
         visibleButtons: [...document.querySelectorAll('.page:not([hidden]) button')].filter(b => b.getBoundingClientRect().width > 0).length,
+        undersizedControls: [...document.querySelectorAll('.page:not([hidden]) button, .page:not([hidden]) a, .page:not([hidden]) input, .page:not([hidden]) select')]
+          .filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && el.type !== 'checkbox' && (r.width < 30 || r.height < 30);
+          }).map(el => ({ tag:el.tagName, id:el.id, width:el.getBoundingClientRect().width, height:el.getBoundingClientRect().height })),
         tokenInURL: location.href.includes('token='),
       };
     })()`);
@@ -94,8 +105,13 @@ for (const viewport of viewports) {
     if (metrics.page !== page) failures.push(`wrong active page ${metrics.page}`);
     if (metrics.scrollWidth > metrics.width + 1) failures.push(`overflow ${metrics.scrollWidth}>${metrics.width}`);
     if (metrics.rules < 250) failures.push(`CSS incomplete ${metrics.rules}`);
+    if (metrics.undersizedControls.length) failures.push(`undersized controls: ${JSON.stringify(metrics.undersizedControls)}`);
     if (metrics.tokenInURL) failures.push('capability token left in URL');
     if (page === 'rooms' && metrics.roomRows !== 3) failures.push('room fixture rows missing');
+    if (page === 'rooms' && (metrics.roomHeaderCells !== 6 || metrics.roomBodyCells !== 6)) failures.push(`room column mismatch ${metrics.roomHeaderCells}/${metrics.roomBodyCells}`);
+    if (page === 'rooms' && metrics.roomTableOverflow) failures.push('room table/card overflows its container');
+    if (page === 'rooms' && metrics.roomCommandHeight > 220) failures.push(`room command area too tall ${metrics.roomCommandHeight}`);
+    if (page === 'network' && (metrics.statusLabels < 10 || parseFloat(metrics.statusLabelFont) > 11)) failures.push('status label typography missing');
     if (page === 'network' && (metrics.statusItems < 10 || metrics.connectionRows !== 2)) failures.push('network details missing');
     if (page === 'logs' && metrics.logLength < 50) failures.push('logs missing');
     if (page === 'settings' && metrics.forms < 5) failures.push('settings forms missing');

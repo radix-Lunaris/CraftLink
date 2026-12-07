@@ -15,9 +15,10 @@
         'room_members', 'players', 'local_links', 'ping', 'peer_ping',
         'speed', 'traffic'
     ];
+    // Six user-facing columns, exactly matching the directory header. The room
+    // token stays in dataset.room and must not create extra table cells.
     const ROOM_KEYS = [
-        'room', 'display', 'owner', 'host_text', 'members', 'players',
-        'players_text', 'state_text'
+        'display', 'owner', 'host_text', 'members', 'players_text', 'state_text'
     ];
     const CONNECTION_KEYS = [
         'peer', 'name', 'display_name', 'display_text', 'active_path', 'path',
@@ -596,8 +597,8 @@
         if (!force && renderCache.rooms === cacheKey) return;
         renderCache.rooms = cacheKey;
         if (selectedRoom && !rooms.some((room) => clampText(room.room) === selectedRoom)) selectedRoom = '';
-        const keys = orderedKeys(rooms, ROOM_KEYS);
-        const columns = buildTableHead(byId('rooms-head'), keys, { select: true });
+        const keys = [...ROOM_KEYS];
+        const columns = buildTableHead(byId('rooms-head'), keys);
         const body = byId('rooms-body');
         if (!rooms.length) {
             emptyTableRow(body, columns, state.room_list_hint || t('暂无房间'));
@@ -613,13 +614,9 @@
                 const account = isObject(state.account) ? state.account : {};
                 if (account.logged_in && room.owner && room.owner === account.username) row.classList.add('mine');
                 if (Number(room.players) > 0) row.classList.add('busy');
-                const selectCell = element('td', 'select-column');
-                const radio = element('span', 'row-selector');
-                radio.setAttribute('aria-hidden', 'true');
-                selectCell.appendChild(radio);
-                row.appendChild(selectCell);
                 keys.forEach((key) => {
-                    const cell = element('td', key === 'room' || key === 'display' ? 'primary-cell' : '', display(room[key]));
+                    const value = key === 'display' ? (room.display || room.room) : room[key];
+                    const cell = element('td', key === 'display' ? 'primary-cell' : '', display(value));
                     cell.dataset.label = fieldLabel(key);
                     row.appendChild(cell);
                 });
@@ -660,8 +657,8 @@
         keys.forEach((key) => {
             const item = element('article', 'status-item' + (['state', 'path', 'punch'].includes(key) ? ' wide' : ''));
             item.dataset.statusKey = key;
-            const label = element('span', 'status-label', t(STATUS_LABELS[key] || FIELD_KEYS[key] || key));
-            const value = element('strong', 'status-value', display(status[key]));
+            const label = element('span', 'status-item-label', t(STATUS_LABELS[key] || FIELD_KEYS[key] || key));
+            const value = element('strong', 'status-item-value', display(status[key]));
             value.title = display(status[key], '');
             item.append(label, value);
             if (key === 'state') item.classList.add('tone-' + toneFromText(status[key]));

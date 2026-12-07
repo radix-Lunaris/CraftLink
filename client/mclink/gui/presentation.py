@@ -1616,6 +1616,16 @@ def acquire_single_instance():
     """
     global _SINGLE_INSTANCE_HANDLE
 
+    # Test/development instances may use an isolated lock namespace so they do
+    # not collide with the user's running client. The production default is
+    # unchanged; invalid or overlong keys are ignored rather than interpolated.
+    instance_key = os.environ.get("CRAFTLINK_INSTANCE_KEY", "").strip()
+    if len(instance_key) > 64 or not all(
+        char.isalnum() or char in ("-", "_", ".") for char in instance_key
+    ):
+        instance_key = ""
+    lock_suffix = f"-{instance_key}" if instance_key else ""
+
     message = (
         "CraftLink 已经在运行了。\n\n"
         "同一个房间身份不允许开两个客户端（会造成身份错乱），"
@@ -1627,7 +1637,9 @@ def acquire_single_instance():
             import ctypes
 
             kernel32 = ctypes.windll.kernel32
-            handle = kernel32.CreateMutexW(None, False, "Local\\CraftLink-Single")
+            handle = kernel32.CreateMutexW(
+                None, False, "Local\\CraftLink-Single" + lock_suffix
+            )
 
             if not handle:
                 return True, ""
@@ -1647,7 +1659,7 @@ def acquire_single_instance():
 
         directory = settings_mod.config_dir()
         os.makedirs(directory, exist_ok=True)
-        path = os.path.join(directory, "craftlink.lock")
+        path = os.path.join(directory, "craftlink" + lock_suffix + ".lock")
         handle = open(path, "a+", encoding="utf-8")
 
         try:
