@@ -87,6 +87,21 @@ for (const viewport of viewports) {
         roomBodyCells: document.querySelector('#rooms-body tr')?.cells.length || 0,
         roomTableOverflow: document.querySelector('.rooms-table-scroll').scrollWidth > document.querySelector('.rooms-table-scroll').clientWidth + 1,
         roomCommandHeight: document.querySelector('.rooms-command').getBoundingClientRect().height,
+        homeRoomFields: [...document.querySelectorAll('.room-detail dt')].map(n => n.textContent),
+        homeRoomRawFields: [...document.querySelectorAll('.room-detail dt')].map(n => n.textContent).filter(t => /[a-z_]{3,}/.test(t)),
+        homeRoleLine: document.querySelector('.room-role-line')?.textContent || '',
+        stageBalance: (() => {
+          const a = document.querySelector('.connection-card')?.getBoundingClientRect();
+          const b = document.querySelector('.room-control-card')?.getBoundingClientRect();
+          if (!a || !b) return 0;
+          return Math.abs(a.height - b.height);
+        })(),
+        stageSideBySide: (() => {
+          const a = document.querySelector('.connection-card')?.getBoundingClientRect();
+          const b = document.querySelector('.room-control-card')?.getBoundingClientRect();
+          if (!a || !b) return false;
+          return Math.abs(a.y - b.y) < 4 && b.x > a.x;
+        })(),
         connectionRows: document.querySelectorAll('#connections-body tr').length,
         statusLabels: document.querySelectorAll('#status-grid .status-item-label').length,
         statusLabelFont: getComputedStyle(document.querySelector('#status-grid .status-item-label') || document.body).fontSize,
@@ -112,6 +127,9 @@ for (const viewport of viewports) {
     if (page === 'rooms' && metrics.roomTableOverflow) failures.push('room table/card overflows its container');
     if (page === 'rooms' && metrics.roomCommandHeight > 220) failures.push(`room command area too tall ${metrics.roomCommandHeight}`);
     if (page === 'network' && (metrics.statusLabels < 10 || parseFloat(metrics.statusLabelFont) > 11)) failures.push('status label typography missing');
+    if (page === 'home' && metrics.homeRoomRawFields.length) failures.push(`raw room fields leaked: ${metrics.homeRoomRawFields.join(',')}`);
+    if (page === 'home' && metrics.homeRoomFields.length > 6) failures.push(`too many room fields: ${metrics.homeRoomFields.length}`);
+    if (page === 'home' && metrics.stageSideBySide && metrics.stageBalance > 40) failures.push(`home stage imbalance ${metrics.stageBalance}`);
     if (page === 'network' && (metrics.statusItems < 10 || metrics.connectionRows !== 2)) failures.push('network details missing');
     if (page === 'logs' && metrics.logLength < 50) failures.push('logs missing');
     if (page === 'settings' && metrics.forms < 5) failures.push('settings forms missing');

@@ -197,6 +197,35 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn("grid-template-columns:minmax(0,1fr)", css)
         self.assertIn(".rooms-table td:nth-child(-n+3)", css)
 
+    def test_room_state_never_exposes_raw_engine_attributes(self):
+        from mclink.core.room import RoomState
+
+        state = RoomState(
+            room="r1", room_name="房间", client_id="cli-1", username="radix",
+            is_owner=True, is_host=False, host_claimed=False, host_name="",
+            owner_id="cli-1", member_names={"cli-1": "radix"},
+            members=4, world_players=3, max_players=8,
+        )
+        self.service.app.engine.room_state = lambda: state
+        room = self.service.snapshot()["room"]
+        self.assertIsNotNone(room)
+        for leaked in ("owner_name", "host_name", "world_players", "is_owner",
+                       "is_host", "own_name", "username",
+                       "client_id", "max_players", "mode"):
+            self.assertNotIn(leaked, room)
+        self.assertEqual(room["role"], "owner")
+        self.assertEqual(room["owner"], "radix")
+        self.assertEqual(room["members"], 4)
+        self.assertEqual(room["players_text"], "3 / 8")
+        self.assertEqual(room["state_text"], "有玩家")
+        self.assertEqual(room["host_text"], "（还没人认领）")
+
+    def test_room_detail_panel_uses_a_fixed_field_list(self):
+        source = (ROOT / "client/mclink/webui/assets/app.js").read_text(encoding="utf-8")
+        self.assertIn("const ROOM_DETAIL_KEYS = ['display', 'owner', 'host_text', 'members', 'players_text', 'state_text'];", source)
+        self.assertNotIn("orderedKeys([room]", source)
+        self.assertIn("room-role-line", source)
+
     def test_shutdown_endpoint_closes_controller_and_server(self):
         status, response, _ = self.request("POST", "/api/shutdown", {})
         self.assertEqual(status, 200)

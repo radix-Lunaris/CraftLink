@@ -29,9 +29,32 @@ def main():
     profile = tempfile.TemporaryDirectory(prefix="craftlink-web-preview-")
     os.environ["APPDATA"] = profile.name
     os.environ["LOCALAPPDATA"] = profile.name
+    # Build the "room created" fixture BEFORE the service starts, so the very
+    # first state response already contains a real room.
+    from mclink.core.room import RoomState
+
+    preview_state = RoomState(
+        room="a8f3c2d1e5b74906",
+        room_name="生存 · 周末小队",
+        client_id="cli-9f2a7c",
+        username="radix",
+        is_owner=True,
+        is_host=False,
+        host_claimed=False,
+        host_name="",
+        owner_id="cli-9f2a7c",
+        member_names={"cli-9f2a7c": "radix"},
+        members=4,
+        world_players=3,
+        max_players=8,
+        conn_mode="relay",
+    )
+
     service = create_service(port=args.port, open_browser=False)
     app = service.app
     app._maybe_auto_refresh_room_list = lambda: None
+    app.engine.room_state = lambda: preview_state
+    print("preview room fixture active:", app.engine.room_state() is preview_state, flush=True)
 
     app.room_rows = [
         RoomInfo(room="a8f3c2d1e5b74906", name="生存 · 周末小队", owner="radix", host="radix",

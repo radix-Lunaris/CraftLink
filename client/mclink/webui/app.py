@@ -27,7 +27,22 @@ PAGE_TITLES = {
     "settings": "设置与账号",
 }
 
-TEXT_KEYS = sorted(set(PAGE_TITLES.values()) | {
+#: Extra interface strings that are translated by the panel's own table.
+#: The values are looked up in panel/lib/i18n.php; anything missing there
+#: falls back to the Chinese source text.
+EXTRA_TEXT_TRANSLATIONS = {
+    "你是房主，当前由 %s 持有主机身份。": "You own the room; %s currently holds the host seat.",
+    "你是房主，还没有主机身份；认领后朋友才能进入你的世界。": "You own the room but the host seat is free; claim it so friends can enter your world.",
+    "你持有主机身份，玩家连接后即可进入你的世界。": "You hold the host seat; players can enter your world once they connect.",
+    "你是房间成员，主机身份由 %s 持有。": "You are a room member; %s holds the host seat.",
+    "你是房间成员，当前还没有人认领主机身份。": "You are a room member and nobody has claimed the host seat yet.",
+    "（还没人认领）": "(nobody claimed it yet)",
+    "（未开服）": "(not serving)",
+    "有玩家": "players inside",
+    "空闲": "idle",
+}
+
+TEXT_KEYS = sorted(set(PAGE_TITLES.values()) | set(EXTRA_TEXT_TRANSLATIONS) | {
     "当前连接", "连接模式", "房间与身份", "中转服务器", "代理与房间配置",
     "账号", "外观", "语言", "主题", "暗色", "亮色", "跟随系统",
     "开始连接", "停止", "复制", "创建房间", "加入房间", "退出房间",
@@ -46,7 +61,27 @@ TEXT_KEYS = sorted(set(PAGE_TITLES.values()) | {
     "记住密码（加密保存在本机；每次更新版本后需重新输入一次）",
     "修改我的用户名和密码", "暂无记录。", "正在获取 ...", "刷新",
     "下载", "设置", "运行状态", "当前房间（真正在线的）", "最近的玩家会话",
+    "你是房主，当前由 %s 持有主机身份。",
+    "你是房主，还没有主机身份；认领后朋友才能进入你的世界。",
+    "你持有主机身份，玩家连接后即可进入你的世界。",
+    "你是房间成员，主机身份由 %s 持有。",
+    "你是房间成员，当前还没有人认领主机身份。",
+    "（还没人认领）",
+    "有玩家",
+    "空闲",
+    "（未开服）",
 })
+
+#: The panel's own English table owns these strings; the shared i18n table
+#: predates the Web client and is kept for the management panel.
+PANEL_TEXT_OVERRIDES = dict(EXTRA_TEXT_TRANSLATIONS)
+
+
+def panel_text(key: str) -> str:
+    """Translate a client-only string in the current interface language."""
+    if i18n.current_language() == "en":
+        return PANEL_TEXT_OVERRIDES.get(key) or tr(key)
+    return key
 
 
 class ConfirmationRequired(Exception):
@@ -390,13 +425,46 @@ class WebService:
         state = app.engine.room_state()
         room = None
         if state is not None:
-            room = {
-                key: getattr(state, key, None)
-                for key in (
-                    "room", "display", "owner_name", "host_name", "members",
-                    "world_players", "is_owner", "is_host", "host_claimed",
-                    "own_name", "username", "client_id", "max_players", "mode",
+            # Present the SAME display-shaped fields as the room directory.
+            # Raw engine attributes (owner_name, world_players, is_owner, ...)
+            # are data, not interface text, and must never reach the browser.
+            owner_name = ""
+            owner_id = str(getattr(state, "owner_id", "") or "")
+            member_names = getattr(state, "member_names", {}) or {}
+            if owner_id:
+                owner_name = str(member_names.get(owner_id) or owner_id)
+            elif getattr(state, "is_owner", False):
+                owner_name = str(
+                    getattr(state, "own_name", "")
+                    or getattr(state, "username", "")
+                    or ""
                 )
+            host_name = str(getattr(state, "host_name", "") or "")
+            members = int(getattr(state, "members", 0) or 0)
+            world_players = int(getattr(state, "world_players", 0) or 0)
+            max_players = int(getattr(state, "max_players", 0) or 0)
+            is_owner = bool(getattr(state, "is_owner", False))
+            is_host = bool(getattr(state, "is_host", False))
+            host_claimed = bool(getattr(state, "host_claimed", False))
+            room = {
+                "room": str(getattr(state, "room", "") or ""),
+                "display": str(getattr(state, "display", "") or getattr(state, "room", "") or ""),
+                "owner": owner_name,
+                "host_text": (
+                    host_name if host_name else panel_text("（还没人认领）")
+                ) + (panel_text("（未开服）") if host_name and not is_host else ""),
+                "members": members,
+                "players": world_players,
+                "players_text": f"{world_players} / {max_players}" if max_players else str(world_players),
+                "state_text": (
+                    panel_text("有玩家") if world_players > 0 else panel_text("空闲")
+                ),
+                # A single normalized role keeps internal flags out of the
+                # payload while the interface still knows what to show.
+                "role": (
+                    "owner" if is_owner else ("host" if is_host else "member")
+                ),
+                "host_claimed": bool(host_claimed),
             }
         rooms = []
         for item in getattr(app, "room_rows", []) or []:
@@ -433,7 +501,7 @@ class WebService:
             "ok": True,
             "version": cfgmod.APP_VERSION,
             "revision": cfgmod.APP_REVISION,
-            "labels": {key: tr(key) for key in TEXT_KEYS},
+            "labels": {key: panel_text(key) for key in TEXT_KEYS},
             "pages": {key: tr(value) for key, value in PAGE_TITLES.items()},
             "config": {
                 "mode": app.mode_var.get(),

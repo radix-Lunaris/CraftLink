@@ -15,8 +15,9 @@
         'room_members', 'players', 'local_links', 'ping', 'peer_ping',
         'speed', 'traffic'
     ];
-    // Six user-facing columns, exactly matching the directory header. The room
-    // token stays in dataset.room and must not create extra table cells.
+    // Six user-facing columns, exactly matching the directory header and the
+    // home room panel. The room token stays in dataset.room and must not
+    // create extra table cells.
     const ROOM_KEYS = [
         'display', 'owner', 'host_text', 'members', 'players_text', 'state_text'
     ];
@@ -36,7 +37,8 @@
         room_members: '房间内在线', players: '已加入世界',
         local_links: '本地连接', ping: '中转延迟', peer_ping: '对端延迟',
         speed: '实时速度', traffic: '累计流量', display: '房间名',
-        owner: '房主', host_text: '主机', players_text: '玩家状态',
+        owner: '房主', host_text: '主机', members: '房间内在线',
+        players_text: '已加入世界',
         state_text: '状态', username: '用户名', name: '名称',
         display_name: '显示名称', client_id: '客户端 ID', member_id: '成员 ID',
         id: 'ID', host: '主机', self: '当前用户', status: '状态',
@@ -479,6 +481,9 @@
         return true;
     }
 
+    // The room directory and the home panel share one field vocabulary.
+    const ROOM_DETAIL_KEYS = ['display', 'owner', 'host_text', 'members', 'players_text', 'state_text'];
+
     function renderHome() {
         const state = currentState || {};
         const status = isObject(state.status) ? state.status : {};
@@ -506,13 +511,36 @@
             details.replaceChildren();
             details.hidden = !room;
             if (room) {
+                // A FIXED display list. orderedKeys() appends every extra key of
+                // the object, which leaked raw engine fields (owner_name,
+                // world_players, is_owner, ...) into the interface.
                 const list = element('dl', 'room-detail-list');
-                orderedKeys([room], ['display', 'room', 'owner', 'host_text', 'members', 'players', 'players_text', 'state_text']).forEach((key) => {
+                const fields = ROOM_DETAIL_KEYS.map((key) => [key, fieldLabel(key)]);
+                fields.forEach(([key, label]) => {
+                    const value = room[key];
+                    if (value === undefined || value === null || value === '') return;
                     const item = element('div', 'room-detail');
-                    item.append(element('dt', '', fieldLabel(key)), element('dd', '', display(room[key])));
+                    item.append(element('dt', '', label), element('dd', '', display(value)));
                     list.appendChild(item);
                 });
                 details.appendChild(list);
+
+                // One readable sentence about this room's role, so the panel
+                // does not leave the user to interpret the numbers alone.
+                const roleLine = element('p', 'room-role-line');
+                const format = (key, host) => t(key).replace('%s', host);
+                if (room.role === 'owner') {
+                    roleLine.textContent = room.host_claimed
+                        ? format('你是房主，当前由 %s 持有主机身份。', display(room.host_text))
+                        : t('你是房主，还没有主机身份；认领后朋友才能进入你的世界。');
+                } else if (room.role === 'host') {
+                    roleLine.textContent = t('你持有主机身份，玩家连接后即可进入你的世界。');
+                } else if (room.host_claimed) {
+                    roleLine.textContent = format('你是房间成员，主机身份由 %s 持有。', display(room.host_text));
+                } else {
+                    roleLine.textContent = t('你是房间成员，当前还没有人认领主机身份。');
+                }
+                details.appendChild(roleLine);
             }
         }
     }
