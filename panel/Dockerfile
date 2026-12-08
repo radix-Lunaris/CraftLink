@@ -32,7 +32,7 @@ ARG APK_MIRROR=mirrors.tuna.tsinghua.edu.cn
 # ---- 换源（必须在 apk add 之前）----
 RUN set -eux; \
     if [ "$APK_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
-        sed -i "s|dl-cdn.alpinelinux.org|${APK_MIRROR}|g" \
+        sed -Ei "s#^https?://(dl-cdn\.alpinelinux\.org|cdn\.alpinelinux\.org)(/alpine)?/#https://$APK_MIRROR/alpine/#" \
             /etc/apk/repositories; \
     fi; \
     echo "== 使用的 apk 源 =="; \
