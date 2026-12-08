@@ -106,14 +106,15 @@ README_TEMPLATE = """CraftLink v5.2.0 交付包
   2. python3 /临时目录/migrate_config.py --from-dir /opt/mc-link --output /opt/mc-link/.env
   3. 上传新版，保留 .env、panel/config.php、panel/config.local.php。
   4. python3 /opt/mc-link/scripts/deploy_config.py
-  5. bash /opt/mc-link/rebuild.sh all --prebuilt-panel
+  5. bash /opt/mc-link/rebuild.sh all{panel_option}
 
 迁移不改密码、不执行 SQL；冲突则停止。预检失败不停止旧容器。
 支持 MCLINK_HOME 和 MCLINK_ENV_FILE。两端读取同一个配置文件。
 私有配置不在本包中，严禁将其补进公共压缩包。
 客户端运行 CraftLink.exe；控制台排查使用 CraftLink-console.exe。
 源码运行先 pip install -r requirements.txt，再 python client/main.py。
-中继和两端客户端同步更新为 5.2.0；离线部署使用配套的 5.2.0 面板镜像。
+中继和两端客户端同步更新为 5.2.0。
+{panel_note}
 
 共 {count} 个文件：
 {listing}
@@ -134,6 +135,8 @@ def package_files(root=ROOT):
         with open(version_path, encoding="utf-8") as version_file:
             panel_archive = f"images/mc-link-panel-{version_file.read().strip()}-amd64.tar.gz"
 
+    has_panel_image = panel_archive is not None and os.path.isfile(os.path.join(root, panel_archive))
+
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(
             d for d in dirnames if d not in EXCLUDED_DIRS
@@ -145,6 +148,8 @@ def package_files(root=ROOT):
         for name in sorted(filenames):
             rel_candidate = os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/")
             if rel_candidate.startswith("images/mc-link-panel-") and rel_candidate != panel_archive:
+                continue
+            if not has_panel_image and rel_candidate in {"docs/panel-image.json", "docs/panel-image.sha256"}:
                 continue
             private = (name.startswith(".env") and name != ".env.example" or name.endswith((".env", ".bak", ".pem", ".key", ".pfx", ".p12", ".migration-tmp")) or name == "config.local.php" or name == "config.php")
             private = private or (name.startswith("mclink_config") and name.endswith(".json")) or name.startswith("credentials.dat")
@@ -251,6 +256,7 @@ def main():
         print(f"[OK] 已清理 {removed} 个 __pycache__ / .pyc")
 
     files = package_files()
+    has_panel_image = "docs/panel-image.sha256" in files
     lines = build_lines(files)
 
     if args.check:
@@ -294,7 +300,10 @@ def main():
     with open(os.path.join(ROOT, "README.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(
             README_TEMPLATE.format(
-                count=len(files), listing=listing_text(files)
+                count=len(files), listing=listing_text(files),
+                panel_option=" --prebuilt-panel" if has_panel_image else "",
+                panel_note=("本包包含配套面板镜像，可离线载入。" if has_panel_image
+                            else "本包提供面板源码，部署时由 Docker 构建镜像。"),
             )
         )
 
