@@ -95,10 +95,10 @@ def _unfingerprinted(rel, name):
 
     return False
 
-README_TEMPLATE = """CraftLink v5.1.8 连接切换修复候选包
+README_TEMPLATE = """CraftLink v5.2.0 交付包
 ================================================================
 源码使用 Git 管理；本包由 scripts/make_build.py 生成。
-当前候选修复模式热切换异常，并统一两端 AUTO 承载状态。
+本版更新桌面连接工作台及 Web 管理面板。
 公共客户端默认使用示例地址；老用户保留原设置，自用地址文件只在私有分发目录。
 
 已有部署必须先备份并保值迁移，不能先覆盖旧 Compose：
@@ -113,8 +113,7 @@ README_TEMPLATE = """CraftLink v5.1.8 连接切换修复候选包
 私有配置不在本包中，严禁将其补进公共压缩包。
 客户端运行 CraftLink.exe；控制台排查使用 CraftLink-console.exe。
 源码运行先 pip install -r requirements.txt，再 python client/main.py。
-中继和两端客户端同步更新为 5.1.8；面板源码不变，复用原 5.1.1 面板镜像。
-v5.1.8 待 VPS 和真实切网验收。
+中继和两端客户端同步更新为 5.2.0；离线部署使用配套的 5.2.0 面板镜像。
 
 共 {count} 个文件：
 {listing}
@@ -129,6 +128,8 @@ def package_files(root=ROOT):
     客户端源码整个不在指纹保护内。
     """
     found = []
+    with open(os.path.join(root, "server", "VERSION"), encoding="utf-8") as version_file:
+        panel_archive = f"images/mc-link-panel-{version_file.read().strip()}-amd64.tar.gz"
 
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(
@@ -140,6 +141,8 @@ def package_files(root=ROOT):
         # 改好了。`scripts/rotate_secrets.py` 更是轮换凭据的唯一入口。
         for name in sorted(filenames):
             rel_candidate = os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/")
+            if rel_candidate.startswith("images/mc-link-panel-") and rel_candidate != panel_archive:
+                continue
             private = (name.startswith(".env") and name != ".env.example" or name.endswith((".env", ".bak", ".pem", ".key", ".pfx", ".p12", ".migration-tmp")) or name == "config.local.php" or name == "config.php")
             private = private or (name.startswith("mclink_config") and name.endswith(".json")) or name.startswith("credentials.dat")
             private = private or name.endswith((".local.json", ".bundle", ".gitbundle", ".crt")) or name.startswith(("publication-denylist", "id_rsa", "id_ed25519")) or ".private." in name

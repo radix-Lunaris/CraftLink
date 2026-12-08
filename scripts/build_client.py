@@ -73,8 +73,11 @@ def main():
                 built = tmp / "dist" / (name + ".exe")
                 report = tmp / (name + "-self-test.json")
                 flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                profile = tmp / (name + "-profile")
+                profile.mkdir()
+                env = dict(os.environ, APPDATA=str(profile), LOCALAPPDATA=str(profile))
                 checked = subprocess.run([str(built), "--self-test-report", str(report)],
-                    cwd=tmp, creationflags=flags, capture_output=True, timeout=45)
+                    cwd=tmp, env=env, creationflags=flags, capture_output=True, timeout=45)
                 state = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
                 if (checked.returncode or state.get("version") != APP_VERSION
                         or state.get("revision") != APP_REVISION or state.get("self_test") != "ok"

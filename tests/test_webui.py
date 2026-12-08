@@ -150,7 +150,9 @@ class WebServiceTests(unittest.TestCase):
     def test_credential_prefill_is_explicit_and_never_in_state(self):
         from mclink.config import credentials
 
-        self.assertTrue(credentials.save("alice", "secret1", "5.1.8"))
+        from mclink.config.settings import APP_VERSION
+
+        self.assertTrue(credentials.save("alice", "secret1", APP_VERSION))
         status, response, _ = self.action("credential_prefill")
         self.assertEqual(status, 200)
         self.assertEqual(response["result"]["username"], "alice")
