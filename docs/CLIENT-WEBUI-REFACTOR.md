@@ -85,6 +85,14 @@ python -B scripts/client_web_preview.py --port 8766
 # 启动研究浏览器后运行响应式与交互检查
 node scripts/client_web_browser_audit.mjs
 
+# 极端数据预览与布局压力检查
+python -B scripts/client_web_preview.py --port 8780 --worst
+node scripts/ui_layout_audit.mjs
+# 默认报告写入 logs/ui-layout-audit.json。
+
+# 按指定视口捕获实际渲染图
+node scripts/capture_viewport.mjs 390 844 home logs/mobile-home.png
+
 # 原生兼容入口检查
 python -B scripts/audit_ui.py
 
