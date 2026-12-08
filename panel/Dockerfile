@@ -48,7 +48,7 @@ RUN docker-php-ext-install -j"${PHP_BUILD_JOBS}" pdo_mysql
 
 FROM php-base AS panel
 LABEL org.opencontainers.image.title="mc-link-panel"
-LABEL org.opencontainers.image.version="5.2.0"
+LABEL org.opencontainers.image.version="5.2.0-panel.1"
 
 RUN apk add --no-cache nginx supervisor tzdata
 COPY --from=php-extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
@@ -68,6 +68,10 @@ RUN php -r 'foreach (["pdo_mysql", "curl", "mbstring"] as $ext) { if (!extension
 #    "Failed opening required '/var/www/panel/../lib/common.php'"。
 COPY lib /var/www/lib
 COPY web /var/www/panel
+
+# Nginx workers must be able to traverse and read the public assets.
+RUN find /var/www/panel/assets -type d -exec chmod 0755 {} + \
+    && find /var/www/panel/assets -type f -exec chmod 0644 {} +
 
 # ---- nginx 站点配置 ----
 COPY nginx.conf /etc/nginx/http.d/default.conf
@@ -93,6 +97,7 @@ RUN php-fpm -t \
 EXPOSE 80
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD wget -q -O /dev/null http://127.0.0.1/login.php || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1/login.php \
+    && wget -q -O /dev/null http://127.0.0.1/assets/style.css || exit 1
 
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]
