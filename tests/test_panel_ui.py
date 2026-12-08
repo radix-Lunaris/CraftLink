@@ -116,6 +116,17 @@ class PanelSourceContracts(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_account_table_is_seven_columns_with_mobile_cards(self) -> None:
+        users = read("panel/web/views/users.php")
+        self.assertEqual(users.count('scope="col"'), 7)
+        self.assertIn("account-presence", users)
+        self.assertIn("class=\"activity\"", users)
+        self.assertIn("data-label", users)
+        css = read("panel/web/assets/style.css")
+        self.assertIn("@keyframes panel-section-in", css)
+        self.assertIn("@keyframes panel-row-in", css)
+        self.assertIn(".table-shell:has(.users-table)", css)
+
     def test_css_is_self_contained_and_responsive(self) -> None:
         css = read("panel/web/assets/style.css")
         self.assertNotIn("@import", css)

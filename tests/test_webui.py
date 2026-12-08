@@ -236,6 +236,18 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn("CONNECTION_DETAIL_FIELDS.forEach", source)
         self.assertNotIn("orderedKeys(rows, CONNECTION_KEYS)", source)
 
+    def test_fixed_chrome_has_intersection_and_dialog_guards(self):
+        source = (ROOT / "client/mclink/webui/assets/app.js").read_text(encoding="utf-8")
+        self.assertIn("dockOverlap", source)
+        self.assertIn("navOverlap", source)
+        self.assertIn("dialog[open]", source)
+        self.assertIn("nav-hidden", source)
+        css = (ROOT / "client/mclink/webui/assets/style.css").read_text(encoding="utf-8")
+        self.assertIn("body.dock-hidden .action-dock", css)
+        self.assertIn("body.nav-hidden .studio-nav", css)
+        self.assertIn("transition: opacity var(--duration)", css)
+        self.assertIn("prefers-reduced-motion", css)
+
     def test_shutdown_endpoint_closes_controller_and_server(self):
         status, response, _ = self.request("POST", "/api/shutdown", {})
         self.assertEqual(status, 200)

@@ -123,11 +123,9 @@ require __DIR__ . '/layout_header.php';
                         <tr>
                             <th scope="col"><?= h(t('用户名')) ?></th>
                             <th scope="col"><?= h(t('角色')) ?></th>
-                            <th scope="col"><?= h(t('状态')) ?></th>
-                            <th scope="col"><?= h(t('在线')) ?></th>
+                            <th scope="col"><?= h(t('账号状态')) ?></th>
                             <th scope="col"><?= h(t('登录次数')) ?></th>
-                            <th scope="col"><?= h(t('最后登录')) ?></th>
-                            <th scope="col"><?= h(t('最后 IP')) ?></th>
+                            <th scope="col"><?= h(t('最近登录')) ?></th>
                             <th scope="col"><?= h(t('创建时间')) ?></th>
                             <th scope="col"><?= h(t('操作')) ?></th>
                         </tr>
@@ -166,28 +164,28 @@ require __DIR__ . '/layout_header.php';
                             . "\n\n" . t('立即生效，不会断开该玩家的连接。');
                         ?>
                         <tr class="<?= $isDisabled ? 'row-disabled' : '' ?>">
-                            <td>
+                            <td data-label="<?= h(t('用户名')) ?>">
                                 <strong><?= h($name) ?></strong>
                                 <?php if ($isMe): ?>
                                     <span class="dim small"><?= h(t('（我）')) ?></span>
                                 <?php endif; ?>
                             </td>
-                            <td><?= role_badge($rowRole) ?></td>
-                            <td>
+                            <td data-label="<?= h(t('角色')) ?>"><?= role_badge($rowRole) ?></td>
+                            <td class="account-status" data-label="<?= h(t('账号状态')) ?>">
                                 <?= $isDisabled
                                     ? '<span class="pill bad">' . h(t('已禁用')) . '</span>'
                                     : '<span class="pill ok">' . h(t('正常')) . '</span>' ?>
+                                <span class="account-presence <?= $isOnline ? 'online' : 'offline' ?>">
+                                    <span class="dot <?= $isOnline ? 'ok' : '' ?>"></span><?= h($isOnline ? t('在线') : t('离线')) ?>
+                                </span>
                             </td>
-                            <td>
-                                <?= $isOnline
-                                    ? '<span class="pill warn">' . h(t('在线')) . '</span>'
-                                    : '<span class="dim">—</span>' ?>
+                            <td class="numeric" data-label="<?= h(t('登录次数')) ?>"><?= (int) $user['login_count'] ?></td>
+                            <td class="activity" data-label="<?= h(t('最近登录')) ?>">
+                                <time class="datetime"><?= h((string) ($user['last_login_at'] ?: '-')) ?></time>
+                                <span class="ip mono"><?= h((string) ($user['last_login_ip'] ?: '-')) ?></span>
                             </td>
-                            <td><?= (int) $user['login_count'] ?></td>
-                            <td class="mono"><?= h((string) ($user['last_login_at'] ?: '-')) ?></td>
-                            <td class="mono"><?= h((string) ($user['last_login_ip'] ?: '-')) ?></td>
-                            <td class="mono"><?= h((string) $user['created_at']) ?></td>
-                            <td class="actions">
+                            <td data-label="<?= h(t('创建时间')) ?>"><time class="datetime"><?= h((string) $user['created_at']) ?></time></td>
+                            <td class="actions" data-label="<?= h(t('操作')) ?>">
                                 <?php if (!can_operate()): ?>
                                     <span class="dim small"><?= h(t('只读模式，无可执行操作')) ?></span>
                                 <?php elseif (!$mayEdit): ?>
