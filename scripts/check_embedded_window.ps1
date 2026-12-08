@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$ExePath,
-    [string]$ReportPath = "logs/frozen-embedded-window.json"
+    [string]$ReportPath = "logs/frozen-embedded-window.json",
+    [switch]$KeepOnFailure
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,7 @@ $started = Get-Date
 $launcher = Start-Process -FilePath $resolved -WorkingDirectory (Split-Path $resolved) -PassThru
 $windowProcess = $null
 $title = ''
+$success = $false
 try {
     for ($i = 0; $i -lt 360; $i++) {
         Start-Sleep -Milliseconds 500
@@ -47,13 +49,16 @@ try {
         externalBrowser = $false
     } | ConvertTo-Json
     $report | Set-Content -Path $ReportPath -Encoding utf8
+    $success = $true
     $report
 } finally {
-    # Only processes created by this test are stopped on failure/timeout.
-    Get-Process CraftLink -ErrorAction SilentlyContinue |
-        Where-Object { $_.StartTime -ge $started.AddSeconds(-5) -and -not $_.HasExited } |
-        ForEach-Object { $_.Kill() }
-    if ($launcher -and -not $launcher.HasExited) { $launcher.Kill() }
+    if ($success -or -not $KeepOnFailure) {
+        # Only processes created by this test are stopped on failure/timeout.
+        Get-Process CraftLink -ErrorAction SilentlyContinue |
+            Where-Object { $_.StartTime -ge $started.AddSeconds(-5) -and -not $_.HasExited } |
+            ForEach-Object { $_.Kill() }
+        if ($launcher -and -not $launcher.HasExited) { $launcher.Kill() }
+    }
     $launcher.Dispose()
     $env:CRAFTLINK_INSTANCE_KEY = $previousInstanceKey
 }

@@ -22,9 +22,53 @@
         'display', 'owner', 'host_text', 'members', 'players_text', 'state_text'
     ];
     const CONNECTION_KEYS = [
-        'peer', 'name', 'display_name', 'display_text', 'active_path', 'path',
-        'transport', 'ready', 'state', 'status', 'switch_phase', 'ping',
-        'peer_ping', 'speed', 'traffic', 'nat', 'inbound', 'punch'
+        'peer', 'name', 'display_name', 'display_text', 'display_hint',
+        'active_path', 'path', 'public_ip', 'direct_endpoint', 'addr',
+        'rtt_ms', 'direct_rtt_ms', 'relay_rtt_ms', 'relay_ready',
+        'direct_ready', 'switch_phase', 'channel', 'room_mode',
+        'last_reason', 'generation', 'network_active_path', 'peer_ping_ms',
+        'speed', 'traffic'
+    ];
+    const CONNECTION_KNOWN_KEYS = new Set(CONNECTION_KEYS);
+    const CONNECTION_FIELD_LABELS = {
+        peer: '对端 ID', name: '对端名称', display_name: '显示名称',
+        display_text: '一句话摘要', display_hint: '状态判定',
+        active_path: '实际路径', path: '路径', public_ip: '公网 IP',
+        direct_endpoint: '直连端点', addr: '候选地址',
+        rtt_ms: '往返延迟（RTT）', direct_rtt_ms: '直连 RTT',
+        relay_rtt_ms: '中继 RTT', relay_ready: '中继就绪',
+        direct_ready: '直连就绪', switch_phase: '切换阶段',
+        channel: '通道类型', room_mode: '房间模式',
+        last_reason: '最近原因', generation: '路径代次',
+        network_active_path: '网络通道路径', peer_ping_ms: '对端延迟',
+        speed: '实时速度', traffic: '累计流量'
+    };
+    const CONNECTION_EXTRA_LABELS = {
+        label: '标签', ready: '就绪', state: '连接状态', status: '连接状态',
+        transport: '传输方式', row_text: '阶段说明', stage_text: '阶段说明',
+        stage: '阶段', epoch: '路径纪元', updated_at: '更新时间',
+        session_id: '会话 ID', nat: '网络类型', inbound: '入站可达',
+        punch: '打洞进度', filtering: '过滤策略'
+    };
+    // One field per fact. Duplicates (path vs active_path, name vs
+    // display_name, the peer id already shown in the header) are omitted, and
+    // empty values are not rendered at all.
+    const CONNECTION_DETAIL_FIELDS = [
+        ['public_ip', 'mono'],
+        ['direct_endpoint', 'mono'], ['addr', 'mono'],
+        ['rtt_ms', 'rtt'], ['direct_rtt_ms', 'rtt'],
+        ['relay_rtt_ms', 'rtt'], ['peer_ping_ms', 'rtt'],
+        ['backup_relay', 'backup'],
+        ['switch_phase', 'phase'], ['channel', 'channel'],
+        ['network_active_path', 'path'], ['room_mode', 'mode'],
+        ['last_reason', 'reason'], ['relay_ready', 'ready'],
+        ['direct_ready', 'ready'], ['generation', 'text'],
+        ['speed', 'text'], ['traffic', 'text']
+    ];
+    const STATUS_GROUPS = [
+        { title: '会话与角色', keys: ['state', 'role', 'room', 'local_links'] },
+        { title: '通路与网络', keys: ['path', 'nat', 'inbound', 'punch', 'ping', 'peer_ping'] },
+        { title: '房间与流量', keys: ['room_members', 'players', 'speed', 'traffic'] }
     ];
     const MEMBER_KEYS = [
         'username', 'name', 'display_name', 'client_id', 'member_id', 'id',
@@ -168,8 +212,8 @@
     function toneFromText(value) {
         const text = clampText(value).toLowerCase();
         if (/error|failed|failure|offline|closed|bad|错误|失败|异常|离线|不可用|断开/.test(text)) return 'bad';
-        if (/online|connected|direct|ready|正常|已连接|已直连|可用|在线|成功/.test(text)) return 'ok';
-        if (/connecting|waiting|testing|warn|连接中|等待|测试|打洞|重连|未测试/.test(text)) return 'warn';
+        if (/online|connected|direct|ready|正常|已连接|已直连|可用|在线|成功|运行中|已启动|已就绪/.test(text)) return 'ok';
+        if (/connecting|waiting|testing|warn|连接中|等待|测试|打洞|重连|未测试|启动中|建立中/.test(text)) return 'warn';
         return 'muted';
     }
 
@@ -177,6 +221,147 @@
         if (!element) return;
         element.classList.remove('ok', 'warn', 'bad', 'muted');
         element.classList.add(tone);
+    }
+
+    function connectionPathLabel(value) {
+        const raw = clampText(value);
+        const labels = {
+            relay: '中继', direct: 'P2P 直连', mixed: '混合路径／切换中',
+            transitioning: '正在同步路径', unknown: '等待路径确认',
+            reconnecting: '路径恢复中', none: '尚未连接'
+        };
+        return labels[raw] || display(value);
+    }
+
+    function connectionPhaseLabel(value) {
+        const raw = clampText(value);
+        const labels = {
+            relay: '中继承载', preparing: '准备切换直连', ready: '直连待切换',
+            direct: '已切换直连', retry_wait: '等待重试', ended: '连接已结束'
+        };
+        return labels[raw] || display(value);
+    }
+
+    function connectionChannelLabel(value) {
+        const raw = clampText(value);
+        const labels = { data: '游戏连接', network: '网络隧道' };
+        return labels[raw] || display(value);
+    }
+
+    function connectionModeLabel(value) {
+        const raw = clampText(value);
+        const labels = { relay: '中继模式', stun: 'P2P 直连模式', auto: '自动协商模式' };
+        return labels[raw] || display(value);
+    }
+
+    function connectionReasonLabel(value) {
+        const raw = clampText(value);
+        const labels = {
+            relay_first: '先使用中继建立连接', direct_verified: '直连验证通过',
+            direct_unverified: '直连尚未验证', relay_recovery: '正在恢复中继通道',
+            peer_not_ready: '对端尚未就绪', fallback: '已回退到中继'
+        };
+        return labels[raw] || display(value);
+    }
+
+    function connectionHintLabel(value) {
+        const raw = clampText(value).toLowerCase();
+        const labels = { ok: '正常', warn: '需关注', bad: '异常', muted: '待确认' };
+        return labels[raw] || display(value);
+    }
+
+    function readableFieldLabel(key) {
+        const raw = clampText(key);
+        const known = CONNECTION_FIELD_LABELS[raw] || CONNECTION_EXTRA_LABELS[raw];
+        if (known) return t(known);
+        const words = raw
+            .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+            .replace(/[_-]+/g, ' ')
+            .trim();
+        if (!words) return t('其他指标');
+        return words.charAt(0).toUpperCase() + words.slice(1);
+    }
+
+    function formatReadyValue(value) {
+        if (value === true) return '已就绪';
+        if (value === false) return '未就绪';
+        return display(value);
+    }
+
+    function formatRttValue(value) {
+        if (typeof value === 'number' && Number.isFinite(value)) {
+            const precision = value < 10 ? 1 : 0;
+            return value.toFixed(precision) + ' ms';
+        }
+        return display(value);
+    }
+
+    function connectionTone(item) {
+        const hint = clampText(item.display_hint).toLowerCase();
+        if (['ok', 'warn', 'bad', 'muted'].includes(hint)) return hint;
+        const path = clampText(item.active_path || item.path).toLowerCase();
+        if (path === 'direct' || path === 'relay') return 'ok';
+        if (['mixed', 'transitioning', 'reconnecting'].includes(path)) return 'warn';
+        if (path === 'none' || !path) return 'muted';
+        return toneFromText(item.display_text || item.active_path || item.path);
+    }
+
+    function connectionBackupRelayText(item) {
+        const ready = item.relay_ready === true;
+        const path = clampText(item.active_path || item.path).toLowerCase();
+        if (ready && path === 'direct') return '已就绪，可随时接管';
+        if (ready) return '已就绪';
+        if (path === 'direct') return '恢复中';
+        if (path === 'relay') return '当前正在承载';
+        return '未就绪';
+    }
+
+    function connectionFieldValue(item, key, type) {
+        if (key === 'backup_relay') return connectionBackupRelayText(item);
+        const value = item[key];
+        if (value === undefined || value === null || value === '') return '';
+        if (type === 'path') return connectionPathLabel(value);
+        if (type === 'phase') return connectionPhaseLabel(value);
+        if (type === 'channel') return connectionChannelLabel(value);
+        if (type === 'mode') return connectionModeLabel(value);
+        if (type === 'reason') return connectionReasonLabel(value);
+        if (type === 'hint') return connectionHintLabel(value);
+        if (type === 'ready') return formatReadyValue(value);
+        if (type === 'rtt') return formatRttValue(value);
+        return display(value);
+    }
+
+    /** A field is omitted entirely when it carries no information. */
+    function connectionFieldHasValue(item, key, type) {
+        if (key === 'backup_relay') return connectionBackupRelayText(item) !== '';
+        const value = item[key];
+        if (value === undefined || value === null || value === '') return false;
+        if (type === 'ready') return value === true || value === false;
+        return true;
+    }
+
+    function statusMetricTone(key, value) {
+        const text = clampText(value);
+        if (key === 'state') return toneFromText(text);
+        if (key === 'path') {
+            if (/失败|错误|异常|不可用/.test(text)) return 'bad';
+            if (/重连|恢复|切换|等待|连接中/.test(text)) return 'warn';
+            if (/直连|中继|已连接|正常/.test(text)) return 'ok';
+            return 'muted';
+        }
+        if (key === 'punch') {
+            if (/失败|错误/.test(text)) return 'bad';
+            if (/成功|完成|就绪|已建立/.test(text)) return 'ok';
+            if (/打洞|进行|等待/.test(text)) return 'warn';
+            return 'muted';
+        }
+        if (key === 'inbound') {
+            if (/失败|不可达/.test(text)) return 'bad';
+            if (/可达|成功/.test(text)) return 'ok';
+            if (/受限|等待/.test(text)) return 'warn';
+            return 'muted';
+        }
+        return 'muted';
     }
 
     function applyTheme(preference, persist = false) {
@@ -555,7 +740,7 @@
         setText('header-room', room ? (room.display || room.room) : t('未加入房间'));
         const username = account.logged_in ? (account.username || account.label) : t('未登录');
         setText('header-account', username);
-        setText('header-role', account.logged_in ? (account.role || account.label || 'PLAYER') : 'LOCAL');
+        setText('header-role', account.logged_in ? (account.role || account.label || t('玩家')) : t('未登录'));
         const avatarText = Array.from(clampText(account.logged_in ? account.username : '?'))[0] || '?';
         setText('account-avatar', avatarText.toUpperCase());
         setText('settings-account-avatar', avatarText.toUpperCase());
@@ -572,8 +757,8 @@
                 meta.appendChild(chip);
             });
         }
-        const version = display(state.version, 'LOCAL');
-        const versionLabel = version === 'LOCAL' || /^v/i.test(version) ? version : 'v' + version;
+        const version = display(state.version, t('本机'));
+        const versionLabel = version === 'LOCAL' ? t('本机') : (/^v/i.test(version) ? version : 'v' + version);
         setText('sidebar-version', versionLabel);
         setText('app-version', versionLabel);
     }
@@ -675,24 +860,28 @@
         const cacheKey = signature(status) + '|' + labelsSignature;
         if (renderCache.status === cacheKey) return;
         renderCache.status = cacheKey;
-        const grid = byId('status-grid');
-        const keys = orderedKeys([status], STATUS_KEYS);
-        if (!keys.length) {
-            grid.replaceChildren(element('p', 'empty-state', t('暂无运行状态')));
-            return;
-        }
+        const groups = byId('status-grid');
+        if (!groups) return;
         const fragment = document.createDocumentFragment();
-        keys.forEach((key) => {
-            const item = element('article', 'status-item' + (['state', 'path', 'punch'].includes(key) ? ' wide' : ''));
-            item.dataset.statusKey = key;
-            const label = element('span', 'status-item-label', t(STATUS_LABELS[key] || FIELD_KEYS[key] || key));
-            const value = element('strong', 'status-item-value', display(status[key]));
-            value.title = display(status[key], '');
-            item.append(label, value);
-            if (key === 'state') item.classList.add('tone-' + toneFromText(status[key]));
-            fragment.appendChild(item);
+        STATUS_GROUPS.forEach((group) => {
+            const section = element('section', 'card status-group');
+            section.appendChild(element('h3', '', t(group.title)));
+            const metrics = element('div', 'status-grid');
+            group.keys.forEach((key) => {
+                const rawValue = status[key];
+                const item = element('div', 'status-item');
+                item.dataset.statusKey = key;
+                const label = element('span', 'status-item-label', t(STATUS_LABELS[key] || FIELD_KEYS[key] || key));
+                const value = element('strong', 'status-item-value', display(rawValue));
+                value.title = display(rawValue, '');
+                setTone(value, statusMetricTone(key, rawValue));
+                item.append(label, value);
+                metrics.appendChild(item);
+            });
+            section.appendChild(metrics);
+            fragment.appendChild(section);
         });
-        grid.replaceChildren(fragment);
+        groups.replaceChildren(fragment);
     }
 
     function renderConnections(force = false) {
@@ -700,20 +889,76 @@
         const cacheKey = signature(rows) + '|' + labelsSignature;
         if (!force && renderCache.connections === cacheKey) return;
         renderCache.connections = cacheKey;
-        const keys = orderedKeys(rows, CONNECTION_KEYS);
-        const columns = buildTableHead(byId('connections-head'), keys);
+        const list = byId('connections-list');
+        if (!list) return;
         if (!rows.length) {
-            emptyTableRow(byId('connections-body'), columns, t('暂无连接详情'));
+            const empty = element('li', 'empty-state', t('暂无连接详情'));
+            list.replaceChildren(empty);
             return;
         }
-        const body = byId('connections-body');
         const fragment = document.createDocumentFragment();
         rows.forEach((item) => {
-            const row = element('tr');
-            keys.forEach((key) => row.appendChild(element('td', ['display_text', 'path', 'active_path'].includes(key) ? 'primary-cell' : '', display(item[key]))));
-            fragment.appendChild(row);
+            const tone = connectionTone(item);
+            const listItem = element('li');
+            const card = element('article', 'connection-card tone-' + tone);
+            const head = element('header', 'connection-head');
+            const identity = element('div', 'connection-identity');
+            const peerName = item.display_name || item.name || item.peer || '';
+            if (peerName) {
+                identity.appendChild(element('h3', 'connection-peer', display(peerName)));
+            } else {
+                identity.appendChild(element('h3', 'connection-peer', t('未识别对端')));
+            }
+            // The backend summary repeats the structured fields below it, so it
+            // is only used when there is nothing structured to show.
+            const hasStructuredDetails = CONNECTION_DETAIL_FIELDS.some(([key, type]) => connectionFieldHasValue(item, key, type));
+            if (!hasStructuredDetails && item.display_text) {
+                identity.appendChild(element('p', 'connection-summary', display(item.display_text)));
+            }
+            const badges = element('div', 'connection-badges');
+            const statusBadge = element('span', 'badge ' + (tone === 'muted' ? 'info' : tone), connectionHintLabel(item.display_hint || tone));
+            const pathBadge = element('span', 'badge info', connectionPathLabel(item.active_path || item.path));
+            badges.append(statusBadge, pathBadge);
+            head.append(identity, badges);
+
+            const fields = element('dl', 'connection-fields');
+            CONNECTION_DETAIL_FIELDS.forEach(([key, type]) => {
+                if (!connectionFieldHasValue(item, key, type)) return;
+                const field = element('div', 'connection-field');
+                const label = key === 'backup_relay' ? t('备用中继') : t(CONNECTION_FIELD_LABELS[key] || readableFieldLabel(key));
+                const value = element('dd', type === 'mono' ? '' : 'text-value', connectionFieldValue(item, key, type));
+                field.append(element('dt', '', label), value);
+                fields.appendChild(field);
+            });
+
+            const extraKeys = Object.keys(item).filter((key) => !CONNECTION_KNOWN_KEYS.has(key));
+            card.append(head, fields);
+            if (extraKeys.length) {
+                const extra = element('div', 'connection-extra');
+                extra.appendChild(element('h4', '', t('其他指标')));
+                const extraFields = element('dl', 'connection-fields');
+                extraKeys.forEach((key) => {
+                    const field = element('div', 'connection-field');
+                    const rawValue = item[key];
+                    const valueSource = isObject(rawValue) && rawValue.label !== undefined
+                        ? (rawValue.value !== undefined ? rawValue.value : rawValue)
+                        : rawValue;
+                    const label = key === 'label'
+                        ? t('标签')
+                        : (isObject(rawValue) && rawValue.label !== undefined
+                            ? display(rawValue.label)
+                            : readableFieldLabel(key));
+                    const value = element('dd', 'text-value', display(valueSource));
+                    field.append(element('dt', '', label), value);
+                    extraFields.appendChild(field);
+                });
+                extra.appendChild(extraFields);
+                card.appendChild(extra);
+            }
+            listItem.appendChild(card);
+            fragment.appendChild(listItem);
         });
-        body.replaceChildren(fragment);
+        list.replaceChildren(fragment);
     }
 
     function memberTarget(member) {

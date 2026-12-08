@@ -194,7 +194,7 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn("element('span', 'status-item-label'", source)
         self.assertIn("element('strong', 'status-item-value'", source)
         css = (ROOT / "client/mclink/webui/assets/style.css").read_text(encoding="utf-8")
-        self.assertIn("grid-template-columns:minmax(0,1fr)", css)
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", css)
         self.assertIn(".rooms-table td:nth-child(-n+3)", css)
 
     def test_room_state_never_exposes_raw_engine_attributes(self):
@@ -225,6 +225,16 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn("const ROOM_DETAIL_KEYS = ['display', 'owner', 'host_text', 'members', 'players_text', 'state_text'];", source)
         self.assertNotIn("orderedKeys([room]", source)
         self.assertIn("room-role-line", source)
+
+    def test_connection_details_use_structured_cards(self):
+        html = (ROOT / "client/mclink/webui/assets/index.html").read_text(encoding="utf-8")
+        source = (ROOT / "client/mclink/webui/assets/app.js").read_text(encoding="utf-8")
+        self.assertIn('id="connections-list"', html)
+        self.assertNotIn('id="connections-table"', html)
+        self.assertIn("STATUS_GROUPS", source)
+        self.assertIn("connectionFieldHasValue", source)
+        self.assertIn("CONNECTION_DETAIL_FIELDS.forEach", source)
+        self.assertNotIn("orderedKeys(rows, CONNECTION_KEYS)", source)
 
     def test_shutdown_endpoint_closes_controller_and_server(self):
         status, response, _ = self.request("POST", "/api/shutdown", {})

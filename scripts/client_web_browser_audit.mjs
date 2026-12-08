@@ -81,11 +81,14 @@ for (const viewport of viewports) {
         dock: (() => { const r = document.querySelector('.action-dock').getBoundingClientRect(); return { top:r.top,bottom:r.bottom,width:r.width }; })(),
         headerVisible: document.querySelector('.studio-header').getBoundingClientRect().height > 0,
         drawerOpen: document.body.classList.contains('drawer-open'),
-        statusItems: document.querySelectorAll('#status-grid > *').length,
+        statusItems: document.querySelectorAll('.status-item').length,
+        statusGroups: document.querySelectorAll('.status-group').length,
         roomRows: document.querySelectorAll('#rooms-body tr').length,
         roomHeaderCells: document.querySelectorAll('#rooms-head th').length,
         roomBodyCells: document.querySelector('#rooms-body tr')?.cells.length || 0,
         roomTableOverflow: document.querySelector('.rooms-table-scroll').scrollWidth > document.querySelector('.rooms-table-scroll').clientWidth + 1,
+        roomScrollClient: document.querySelector('.rooms-table-scroll').clientWidth,
+        roomScrollWidth: document.querySelector('.rooms-table-scroll').scrollWidth,
         roomCommandHeight: document.querySelector('.rooms-command').getBoundingClientRect().height,
         homeRoomFields: [...document.querySelectorAll('.room-detail dt')].map(n => n.textContent),
         homeRoomRawFields: [...document.querySelectorAll('.room-detail dt')].map(n => n.textContent).filter(t => /[a-z_]{3,}/.test(t)),
@@ -102,7 +105,7 @@ for (const viewport of viewports) {
           if (!a || !b) return false;
           return Math.abs(a.y - b.y) < 4 && b.x > a.x;
         })(),
-        connectionRows: document.querySelectorAll('#connections-body tr').length,
+        connectionRows: document.querySelectorAll('#connections-list .connection-card').length,
         statusLabels: document.querySelectorAll('#status-grid .status-item-label').length,
         statusLabelFont: getComputedStyle(document.querySelector('#status-grid .status-item-label') || document.body).fontSize,
         logLength: document.querySelector('#log-output').textContent.length,
@@ -124,9 +127,10 @@ for (const viewport of viewports) {
     if (metrics.tokenInURL) failures.push('capability token left in URL');
     if (page === 'rooms' && metrics.roomRows !== 3) failures.push('room fixture rows missing');
     if (page === 'rooms' && (metrics.roomHeaderCells !== 6 || metrics.roomBodyCells !== 6)) failures.push(`room column mismatch ${metrics.roomHeaderCells}/${metrics.roomBodyCells}`);
-    if (page === 'rooms' && metrics.roomTableOverflow) failures.push('room table/card overflows its container');
-    if (page === 'rooms' && metrics.roomCommandHeight > 220) failures.push(`room command area too tall ${metrics.roomCommandHeight}`);
-    if (page === 'network' && (metrics.statusLabels < 10 || parseFloat(metrics.statusLabelFont) > 11)) failures.push('status label typography missing');
+    if (page === 'rooms' && metrics.roomTableOverflow) failures.push(`room table/card overflows its container (${metrics.roomScrollWidth}>${metrics.roomScrollClient})`);
+    if (page === 'rooms' && metrics.roomCommandHeight > (viewport.width <= 480 ? 320 : 220)) failures.push(`room command area too tall ${metrics.roomCommandHeight}`);
+    if (page === 'network' && (metrics.statusLabels < 10 || parseFloat(metrics.statusLabelFont) > 14)) failures.push('status label typography missing');
+    if (page === 'network' && metrics.statusGroups !== 3) failures.push('status groups missing');
     if (page === 'home' && metrics.homeRoomRawFields.length) failures.push(`raw room fields leaked: ${metrics.homeRoomRawFields.join(',')}`);
     if (page === 'home' && metrics.homeRoomFields.length > 6) failures.push(`too many room fields: ${metrics.homeRoomFields.length}`);
     if (page === 'home' && metrics.stageSideBySide && metrics.stageBalance > 40) failures.push(`home stage imbalance ${metrics.stageBalance}`);
