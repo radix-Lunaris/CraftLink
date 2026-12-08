@@ -193,7 +193,7 @@ class NetworkStartupTests(unittest.IsolatedAsyncioTestCase):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
         self.writers.append(writer)
         # Knowing member IDs/capabilities is insufficient to impersonate Host.
-        writer.write(b"AUTO_NETWORK auto-test player player wrong side=host peer=host caps=auto_stream_v1 ver=5.1.8\n")
+        writer.write(f"AUTO_NETWORK auto-test player player wrong side=host peer=host caps=auto_stream_v1 ver={fixtures.RELEASE_VERSION}\n".encode("ascii"))
         await writer.drain()
         self.assertEqual((await reader.readline()).strip(), b"ERROR AUTO_NETWORK_DENIED")
 

@@ -128,8 +128,11 @@ def package_files(root=ROOT):
     客户端源码整个不在指纹保护内。
     """
     found = []
-    with open(os.path.join(root, "server", "VERSION"), encoding="utf-8") as version_file:
-        panel_archive = f"images/mc-link-panel-{version_file.read().strip()}-amd64.tar.gz"
+    version_path = os.path.join(root, "server", "VERSION")
+    panel_archive = None
+    if os.path.isfile(version_path):
+        with open(version_path, encoding="utf-8") as version_file:
+            panel_archive = f"images/mc-link-panel-{version_file.read().strip()}-amd64.tar.gz"
 
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(

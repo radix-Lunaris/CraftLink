@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+RELEASE_VERSION = (ROOT / "server" / "VERSION").read_text("ascii").strip()
 sys.path[:0] = [str(ROOT / "server"), str(ROOT / "client")]
 import relay_server as relay
 from mclink.core.room import RoomSession
@@ -111,7 +112,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.redirect = contextlib.redirect_stdout(self.output)
         self.redirect.__enter__()
         relay.cfg.REQUIRE_ACCOUNT = False
-        relay.cfg.RELAY_VERSION = "5.1.8"
+        relay.cfg.RELAY_VERSION = RELEASE_VERSION
         relay.rooms.clear()
         self.handlers = set()
         def dispatch(r, w):
@@ -493,7 +494,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(ok)
         r, w = await asyncio.open_connection("127.0.0.1", self.port)
         self.writers.append(w)
-        w.write(b"JOIN __mclink__ old old - auto-test ver=5.1.8\n")
+        w.write(f"JOIN __mclink__ old old - auto-test ver={RELEASE_VERSION}\n".encode("ascii"))
         await w.drain()
         self.assertTrue((await r.readline()).startswith(b"OK JOIN"))
         ok, reason = await owner.set_conn_mode("auto")
