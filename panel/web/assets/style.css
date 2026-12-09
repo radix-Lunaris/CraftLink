@@ -1172,27 +1172,44 @@ label.checkbox.locked {
 .table.events-table td {
     overflow-wrap: anywhere;
 }
-.table.users-table th:nth-child(1) { width: 12%; } .table.users-table th:nth-child(2) { width: 8%; }
-.table.users-table th:nth-child(3) { width: 8%; } .table.users-table th:nth-child(4) { width: 7%; }
-.table.users-table th:nth-child(5) { width: 8%; } .table.users-table th:nth-child(6) { width: 11%; }
-.table.users-table th:nth-child(7) { width: 10%; } .table.users-table th:nth-child(8) { width: 11%; }
-.table.users-table th:nth-child(9) { width: 25%; }
+.table.users-table {
+    min-width: 1040px;
+}
+.table.users-table th:nth-child(1) { width: 12%; } .table.users-table th:nth-child(2) { width: 9%; }
+.table.users-table th:nth-child(3) { width: 11%; } .table.users-table th:nth-child(4) { width: 8%; }
+.table.users-table th:nth-child(5) { width: 17%; } .table.users-table th:nth-child(6) { width: 13%; }
+.table.users-table th:nth-child(7) { width: 30%; }
+.table.users-table th {
+    font-size: 12px; letter-spacing: .01em;
+}
 .table.users-table td {
-    overflow-wrap: anywhere;
+    font-size: 13px; overflow-wrap: anywhere;
+}
+.account-status {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+}
+.account-presence {
+    display: inline-flex; align-items: center; gap: 5px; color: var(--fg-muted); font-size: 12px;
+}
+.activity time, .activity .ip {
+    display: block; overflow-wrap: anywhere;
+}
+.activity .ip {
+    margin-top: 3px; color: var(--fg-muted); font-size: 12px;
 }
 .actions {
-    display: flex; min-width: 260px; align-items: flex-start; flex-direction: column;
+    display: flex; min-width: 240px; align-items: flex-start; flex-direction: column;
     gap: 6px;
 }
 .action-row {
     display: flex; width: 100%; align-items: center; flex-wrap: wrap;
-    gap: 6px;
+    gap: 7px;
 }
 .action-row form {
-    display: inline-flex; align-items: center; gap: 5px; margin: 0;
+    display: inline-flex; align-items: center; gap: 6px; margin: 0;
 }
 .actions input.field {
-    width: 120px; min-width: 0; height: 31px; border-radius: 8px; font-size: 11.5px;
+    width: 120px; min-width: 0; height: 31px; border-radius: 8px; font-size: 12px;
     padding: 0 9px;
 }
 .actions button.small {
@@ -1892,6 +1909,70 @@ html[data-theme="light"] .scene-node {
         padding-right: 14px; padding-left: 14px;
     }
 }
+/* Account cards replace the dense table on narrow screens. */
+@media (max-width: 720px) {
+    .table-shell:has(.users-table) {
+        overflow: visible; border: 0; background: transparent; box-shadow: none;
+    }
+    .table.users-table,
+    .table.users-table tbody,
+    .table.users-table tr,
+    .table.users-table td {
+        display: block; width: 100%; min-width: 0;
+    }
+    .table.users-table thead { display: none; }
+    .table.users-table tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 16px;
+        margin-bottom: 12px;
+        padding: 16px;
+        border: 1px solid var(--border-soft);
+        border-radius: 16px;
+        background: var(--card);
+        box-shadow: var(--shadow-sm);
+    }
+    .table.users-table td {
+        display: flex; min-width: 0; padding: 0; flex-direction: column;
+        align-items: flex-start; gap: 4px; white-space: normal;
+    }
+    .table.users-table td::before {
+        content: attr(data-label); color: var(--fg-muted); font-size: 11px; font-weight: 600;
+    }
+    .table.users-table td.actions {
+        min-width: 0; padding-top: 12px; border-top: 1px solid var(--border-soft);
+        grid-column: 1 / -1;
+    }
+    .table.users-table .actions { width: 100%; min-width: 0; }
+    .table.users-table .action-row { gap: 8px; }
+    .table.users-table .action-row form { flex: 1 1 auto; }
+    .table.users-table .action-row form:has(input.field) { flex-basis: 100%; }
+    .table.users-table .action-row input.field { flex: 1; width: auto; }
+    .table.users-table td.activity time,
+    .table.users-table td.activity .ip { white-space: normal; }
+}
+
+/* Purposeful motion: a new page settles into place and account rows enter in
+   sequence. Only opacity/transform are animated; data never moves on refresh. */
+.content-section {
+    animation: panel-section-in 240ms var(--ease) both;
+}
+.users-table tbody tr {
+    animation: panel-row-in 180ms var(--ease) both;
+}
+.users-table tbody tr:nth-child(2) { animation-delay: 35ms; }
+.users-table tbody tr:nth-child(3) { animation-delay: 70ms; }
+.users-table tbody tr:nth-child(4) { animation-delay: 105ms; }
+.users-table tbody tr:nth-child(n+5) { animation-delay: 140ms; }
+@keyframes panel-section-in {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@keyframes panel-row-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 /* --------------------------------------------------------------------------
    15. 减少动态效果与打印
    -------------------------------------------------------------------------- */

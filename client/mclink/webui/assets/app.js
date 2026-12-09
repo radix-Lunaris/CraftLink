@@ -434,6 +434,51 @@
         return;
     }
 
+    let dockVisibilityFrame = 0;
+
+    /** Keep every control reachable: fixed chrome must never cover content. */
+    function updateDockVisibility() {
+        const scroller = document.scrollingElement;
+        const nearBottom = scroller
+            && scroller.scrollHeight > window.innerHeight + 120
+            && scroller.scrollTop + window.innerHeight >= scroller.scrollHeight - 120;
+        const dialogOpen = Boolean(document.querySelector('dialog[open]'));
+        const dock = document.querySelector('.action-dock');
+        const nav = document.querySelector('.studio-nav');
+        const dockRect = dock ? dock.getBoundingClientRect() : null;
+        const navRect = nav ? nav.getBoundingClientRect() : null;
+        let dockOverlap = false;
+        let navOverlap = false;
+
+        // A threshold is not enough: the document grows as live data arrives.
+        // Check actual controls so fixed chrome cannot block any action.
+        document.querySelectorAll('.page:not([hidden]) button, .page:not([hidden]) input, .page:not([hidden]) select, .page:not([hidden]) a').forEach((element) => {
+            if (dockOverlap && navOverlap) return;
+            const rect = element.getBoundingClientRect();
+            if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > window.innerHeight) return;
+            if (dockRect && rect.left < dockRect.right - 2 && rect.right > dockRect.left + 2
+                && rect.top < dockRect.bottom - 2 && rect.bottom > dockRect.top + 2) {
+                dockOverlap = true;
+            }
+            if (navRect && rect.left < navRect.right - 2 && rect.right > navRect.left + 2
+                && rect.top < navRect.bottom - 2 && rect.bottom > navRect.top + 2) {
+                navOverlap = true;
+            }
+        });
+
+        document.body.classList.toggle('dock-hidden', Boolean(nearBottom || dialogOpen || dockOverlap));
+        document.body.classList.toggle('nav-hidden', Boolean(nearBottom || dialogOpen || navOverlap));
+        document.body.classList.toggle('modal-open', dialogOpen);
+    }
+
+    function scheduleDockVisibility() {
+        if (dockVisibilityFrame) return;
+        dockVisibilityFrame = window.requestAnimationFrame(() => {
+            dockVisibilityFrame = 0;
+            updateDockVisibility();
+        });
+    }
+
     async function requestJSON(url, options = {}) {
         const headers = new Headers(options.headers || {});
         headers.set('Accept', 'application/json');
@@ -552,6 +597,8 @@
 
     function showDialog(dialog) {
         if (!dialog || dialog.open) return;
+        document.body.classList.add('modal-open');
+        scheduleDockVisibility();
         if (typeof dialog.showModal === 'function') {
             try { dialog.showModal(); return; } catch (_error) { /* older webview fallback */ }
         }
@@ -562,6 +609,8 @@
         if (!dialog || !dialog.open) return;
         if (typeof dialog.close === 'function') dialog.close();
         else dialog.removeAttribute('open');
+        // Native close events do not bubble, so also schedule from this helper.
+        window.requestAnimationFrame(scheduleDockVisibility);
     }
 
     function setDialogBusy(dialog, busy) {
@@ -1353,8 +1402,14 @@
     if (typeof drawerMedia.addEventListener === 'function') drawerMedia.addEventListener('change', syncDrawer);
     else drawerMedia.addListener(syncDrawer);
 
+    window.addEventListener('scroll', scheduleDockVisibility, { passive: true });
+    window.addEventListener('resize', scheduleDockVisibility);
+    document.addEventListener('close', scheduleDockVisibility, true);
+    document.addEventListener('cancel', scheduleDockVisibility, true);
+
     applyTheme(currentTheme);
     syncDrawer();
+    updateDockVisibility();
     showPage(currentPage);
     applyStaticTranslations();
     renderButtonStates();

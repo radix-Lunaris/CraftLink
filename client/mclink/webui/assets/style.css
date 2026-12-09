@@ -1031,7 +1031,29 @@ select.field {
   -webkit-backdrop-filter: blur(26px) saturate(170%);
   box-shadow: var(--shadow-lg);
   transform: translateX(-50%);
+  transition: opacity var(--duration) var(--ease-out),
+    transform var(--duration) var(--ease-out),
+    visibility var(--duration) var(--ease-out);
 }
+
+/* Near the bottom of a document, or behind a dialog, chrome yields to the
+   content. This is a spatial cue as well as an anti-occlusion rule. */
+body.dock-hidden .action-dock,
+body.modal-open .action-dock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 12px);
+}
+
+body.modal-open .studio-nav,
+body.nav-hidden .studio-nav {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.studio-nav { transition: opacity var(--duration) var(--ease-out), visibility var(--duration) var(--ease-out); }
 .dock-status { display: flex; align-items: center; gap: 9px; }
 .dock-status > span:last-child { display: flex; flex-direction: column; }
 .dock-status small { color: var(--text-tertiary); font-size: 11px; }
