@@ -430,7 +430,7 @@ rebuild_panel () {
         run_step "核对面板镜像及其配套源文件" verify_panel_image \
             || fail "随包面板镜像或源文件不匹配；未替换现有面板。"
         run_step "载入已验证的面板镜像（免下载编译依赖）" \
-            docker load -i "$MCLINK_HOME/images/mc-link-panel-5.2.0-amd64.tar.gz" \
+            docker load -i "$MCLINK_HOME/images/mc-link-panel-5.2.1-amd64.tar.gz" \
             || fail "面板镜像载入失败；未替换现有面板。"
     else
         run_step "构建面板镜像（保留现有容器和依赖缓存）" compose_cmd build mc-panel \

@@ -95,7 +95,7 @@ def _unfingerprinted(rel, name):
 
     return False
 
-README_TEMPLATE = """CraftLink v5.2.0 交付包
+README_TEMPLATE = """CraftLink v5.2.1 交付包
 ================================================================
 源码使用 Git 管理；本包由 scripts/make_build.py 生成。
 本版更新桌面连接工作台及 Web 管理面板。
@@ -113,7 +113,7 @@ README_TEMPLATE = """CraftLink v5.2.0 交付包
 私有配置不在本包中，严禁将其补进公共压缩包。
 客户端运行 CraftLink.exe；控制台排查使用 CraftLink-console.exe。
 源码运行先 pip install -r requirements.txt，再 python client/main.py。
-中继和两端客户端同步更新为 5.2.0。
+中继和两端客户端同步更新为 5.2.1。
 {panel_note}
 
 共 {count} 个文件：

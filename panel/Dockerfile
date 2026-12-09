@@ -48,7 +48,7 @@ RUN docker-php-ext-install -j"${PHP_BUILD_JOBS}" pdo_mysql
 
 FROM php-base AS panel
 LABEL org.opencontainers.image.title="mc-link-panel"
-LABEL org.opencontainers.image.version="5.2.0-panel.1"
+LABEL org.opencontainers.image.version="5.2.1"
 
 RUN apk add --no-cache nginx supervisor tzdata
 COPY --from=php-extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
