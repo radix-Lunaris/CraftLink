@@ -332,8 +332,7 @@ class WebService:
                 owner = True
 
         if not owner:
-            # Another thread is already closing. Wait for the complete cleanup,
-            # including engine shutdown and closing every log file handle.
+            # Another thread owns the bounded cleanup.
             self._close_finished.wait(timeout=20)
             return
 
@@ -344,7 +343,9 @@ class WebService:
             # Direct root destruction (startup error or self-test) has no worker.
             worker = getattr(self.app, "_exit_thread", None)
             if worker is not None:
-                worker.join(timeout=15)
+                # LEAVE and presence shutdown run first. A stalled logout or
+                # Windows socket completion must not keep the EXE alive.
+                worker.join(timeout=2)
             else:
                 with contextlib.suppress(Exception):
                     self.app.engine.shutdown()
