@@ -349,9 +349,10 @@ class WebService:
             else:
                 with contextlib.suppress(Exception):
                     self.app.engine.shutdown()
-                with contextlib.suppress(Exception):
-                    from .. import log as logmod
-                    logmod.close()
+            # Idempotent even when the worker has already closed the log.
+            with contextlib.suppress(Exception):
+                from .. import log as logmod
+                logmod.close()
         finally:
             self._close_finished.set()
 
