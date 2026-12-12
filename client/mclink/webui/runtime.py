@@ -242,8 +242,7 @@ class WebRoot:
                 self._on_destroy()
             except Exception:
                 traceback.print_exc()
-        # Publish completion only after the native window and HTTP service have
-        # both finished cleanup; waiters must never observe a half-closed UI.
+        # WebService.wait_closed also waits for the separate cleanup worker.
         self._destroyed.set()
 
     def protocol(self, _name, callback):
@@ -254,7 +253,9 @@ class WebRoot:
             self._running = False
             self._tasks.clear()
             self._condition.notify_all()
-        self._destroyed.wait(timeout=3)
+        # The scheduler publishes _destroyed after this callback returns.
+        if threading.current_thread() is not self._thread:
+            self._destroyed.wait(timeout=3)
 
     def wait_closed(self):
         self._destroyed.wait()

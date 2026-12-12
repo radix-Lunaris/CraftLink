@@ -340,19 +340,22 @@ class WebService:
         try:
             if self.server is not None:
                 self.server.close()
-            with contextlib.suppress(Exception):
-                self.app.engine.shutdown()
-            with contextlib.suppress(Exception):
-                from .. import log as logmod
-                logmod.close()
+            # The controller owns LEAVE, logout, engine and log shutdown.
+            # Direct root destruction (startup error or self-test) has no worker.
+            worker = getattr(self.app, "_exit_thread", None)
+            if worker is not None:
+                worker.join(timeout=15)
+            else:
+                with contextlib.suppress(Exception):
+                    self.app.engine.shutdown()
+                with contextlib.suppress(Exception):
+                    from .. import log as logmod
+                    logmod.close()
         finally:
             self._close_finished.set()
 
     def wait_closed(self):
         self.root.wait_closed()
-        thread = getattr(self.app, "_exit_thread", None)
-        if thread is not None:
-            thread.join(timeout=15)
         self.close()
 
     def report_error(self, context, exc):
@@ -756,7 +759,18 @@ class WebService:
         return text.encode("utf-8"), filename
 
     def shutdown(self):
-        self.root.after(100, self.app.on_close)
+        # Both the authenticated shutdown request and an already closed
+        # native window are final. There is no live dialog to confirm exit.
+        def exit_controller():
+            self.app._web_in_action = True
+            self.app._web_confirmed = True
+            try:
+                self.app.on_close()
+            finally:
+                self.app._web_confirmed = False
+                self.app._web_in_action = False
+
+        self.root.after(0, exit_controller)
 
 
 SIMPLE_ACTIONS = {
@@ -816,17 +830,20 @@ def run_embedded_window(service):
         text_select=True,
     )
     previous_destroy = service.root._on_destroy
+    native_closed = threading.Event()
 
     def close_window():
         previous_destroy()
-        with contextlib.suppress(Exception):
-            window.destroy()
+        if not native_closed.is_set():
+            with contextlib.suppress(Exception):
+                window.destroy()
 
     service.root._on_destroy = close_window
 
     def on_window_closed():
         # Native close must enter the same bounded controller cleanup as the
         # Web shutdown action. Do not rely solely on webview.start() returning.
+        native_closed.set()
         if service.root.state() == "normal":
             service.shutdown()
 
@@ -843,8 +860,7 @@ def run_embedded_window(service):
 
     # Closing the native window closes the controller too. Closing from the Web
     # action takes the other path: root destruction destroys this window above.
-    if service.root.state() == "normal":
-        service.shutdown()
+    on_window_closed()
     service.wait_closed()
 
 

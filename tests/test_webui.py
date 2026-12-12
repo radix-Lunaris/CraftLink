@@ -174,9 +174,24 @@ class WebServiceTests(unittest.TestCase):
 
         window = Mock()
         window.events = SimpleNamespace(closed=ClosedHook())
-        webview = SimpleNamespace(create_window=Mock(return_value=window), start=Mock())
+        # Closing the native window while connected cannot ask an invisible
+        # page to confirm. Both the native callback and start() return can fire.
+        def native_close():
+            self.service.app.running = True
+            for callback in window.events.closed.callbacks:
+                callback()
+        webview = SimpleNamespace(create_window=Mock(return_value=window),
+                                  start=Mock(side_effect=native_close))
         with patch.dict(sys.modules, {"webview": webview}), patch("webbrowser.open") as external:
-            run_embedded_window(self.service)
+            import threading
+            engine = self.service.app.engine
+            with patch.object(engine, "shutdown", wraps=engine.shutdown) as shutdown:
+                worker = threading.Thread(target=run_embedded_window, args=(self.service,), daemon=True)
+                worker.start()
+                worker.join(6)
+                self.assertFalse(worker.is_alive(), "Native close left the WebUI process waiting")
+                shutdown.assert_called_once()
+                self.assertFalse(self.server._thread.is_alive())
 
         args, kwargs = webview.create_window.call_args
         self.assertEqual(args[1], self.server.startup_url)
@@ -185,7 +200,7 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(kwargs["min_size"], (960, 640))
         webview.start.assert_called_once_with()
         self.assertEqual(len(window.events.closed.callbacks), 1)
-        window.destroy.assert_called_once_with()
+        window.destroy.assert_not_called()
         external.assert_not_called()
         self.assertNotEqual(self.service.root.state(), "normal")
 
@@ -251,10 +266,11 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn("prefers-reduced-motion", css)
 
     def test_shutdown_endpoint_closes_controller_and_server(self):
+        self.service.app.running = True
         status, response, _ = self.request("POST", "/api/shutdown", {})
         self.assertEqual(status, 200)
         self.assertTrue(response["closing"])
-        self.service.root.wait_closed()
+        self.assertTrue(self.service.root._destroyed.wait(6))
         self.assertFalse(self.service.root.state() == "normal")
 
 
