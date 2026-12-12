@@ -925,17 +925,15 @@ class MembershipMixin:
                 if detached_return:
                     previous.detached = False
 
+                    # 只有原 Host 本人恢复座位时才交接主机位。
+                    # 普通成员或非 Host 的 Owner 重连不能清掉别人的主机位。
                     if previous.is_host:
                         member.is_host = True
+                        previous.is_host = False
 
                     if previous.is_owner:
                         member.is_owner = True
                         previous.is_owner = False
-
-                    # "一个房间最多一个 Host"：搬完清掉任何残留。
-                    for other in self.members.values():
-                        if other is not member and other.is_host:
-                            other.is_host = False
 
                     _log(
                         "[MEMBER RECONNECT]",

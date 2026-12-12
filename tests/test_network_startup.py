@@ -153,6 +153,84 @@ class NetworkStartupTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(row["active_path"] == "relay" for row in host.snapshot()["connection_rows"]))
         self.assertFalse(fixtures.relay.rooms["auto-test"].sessions)
 
+    async def recover_member(self, cid, old, *, drop_first=True):
+        room = fixtures.relay.rooms["auto-test"]
+        previous = room.members[cid]
+        if drop_first:
+            # Finish the initial roster broadcast before dropping the member.
+            await self.ready(lambda: cid in old.state.member_names)
+            previous.writer.transport.abort()
+            await self.ready(lambda: previous.detached)
+        replacement = fixtures.RoomSession("127.0.0.1", self.port, cid, cid, old.guest_token)
+        replacement.recovering = True
+        self.members.append(replacement)
+        await replacement.join("auto-test")
+        self.assertIsNot(room.members[cid], previous)
+        return replacement
+
+    async def test_relay_to_auto_keeps_host_after_player_recovery(self):
+        host, player = await self.start_engines("relay")
+        room = fixtures.relay.rooms["auto-test"]
+        seat = room.members["host"]
+        await self.ready(lambda: room.host_writer and room.waiting_tunnels)
+        visitor = await self.member("visitor")
+        restored = await self.recover_member("visitor", visitor)
+        self.assertFalse(restored.state.is_host)
+        await restored.leave()
+        await self.ready(lambda: "visitor" not in room.members)
+        self.assertTrue(room.host_claimed)  # A live HOST socket can mask a missing seat.
+        ok, reason = await asyncio.to_thread(host.set_conn_mode, "auto")
+        self.assertTrue(ok, reason)
+        engines = (host, player)
+        await self.ready(lambda: all(e.room_state().conn_mode == "auto" for e in engines))
+        configs = [dataclasses.replace(e.current_session().config, mode="auto") for e in engines]
+        await asyncio.gather(*(asyncio.to_thread(e.stop_session) for e in engines))
+        await self.ready(lambda: room.host_writer is None)
+        self.assertIs(room.host_member, seat)
+        self.assertIs(room.owner, seat)
+        self.assertEqual(fixtures.relay.room_members.host_client_id(room), "host")
+        for engine, cfg in zip(engines, configs):
+            await asyncio.to_thread(engine.start_session, cfg)
+            await asyncio.to_thread(engine.room_set_started, True)
+        await self.ready(lambda: all(any(s.metadata.get("channel") == "network"
+            and s.path_ready("relay") for s in e.auto_manager.streams.values()) for e in engines), 8)
+        self.assertTrue(host.room_state().is_host)
+        self.assertEqual(player.room_state().host_id, "host")
+        self.assertIs(room.host_member, seat)
+        self.assertEqual(self.backend_accepts, 0)
+
+        async def echo(reader, writer):
+            try:
+                writer.write(await reader.readexactly(4))
+                await writer.drain()
+            finally:
+                writer.close()
+        self.backend = await asyncio.start_server(echo, "127.0.0.1", self.mc_port)
+        port = player.current_session().core.server.sockets[0].getsockname()[1]
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        self.writers.append(writer)
+        writer.write(b"test")
+        await writer.drain()
+        self.assertEqual(await asyncio.wait_for(reader.readexactly(4), 8), b"test")
+        writer.close()
+        await writer.wait_closed()
+        await self.ready(lambda: not room.sessions)
+
+    async def test_non_host_owner_recovery_preserves_separate_host(self):
+        owner = await self.member("owner", create=True, mode="relay")
+        host = await self.member("host")
+        self.assertTrue((await host.claim_host())[0])
+        room = fixtures.relay.rooms["auto-test"]
+        seat = room.host_member
+        replacement = await self.recover_member("owner", owner, drop_first=False)
+        self.assertTrue(replacement.state.is_owner)
+        self.assertIs(room.host_member, seat)
+        self.assertFalse((await replacement.claim_host())[0])
+        self.assertTrue((await host.release_host())[0])
+        self.assertIsNone(room.host_member)
+        await replacement.leave()
+        await self.ready(lambda: "auto-test" not in fixtures.relay.rooms and not self.handlers)
+
     async def test_hot_switch_auto_to_manual_stun_and_relay_without_applications(self):
         host, player = await self.start_engines("auto")
         await self.ready(lambda: all(any(s.metadata.get("channel") == "network" and
